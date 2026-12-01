@@ -14,6 +14,8 @@ const NISN_MESSAGE = 'NISN harus tepat 10 digit angka';
 export class FindStudentsQueryDto extends PaginationDto {
   @IsOptional() @IsString() status?: string;
   @IsOptional() @IsString() excludeStatus?: string;
+  @IsOptional() @IsString() kategoriAts?: string;
+  @IsOptional() @IsString() desilDtsen?: string;
 }
 
 // Field mastering data (Excel "Data Siswa Aktif") — dipakai bersama oleh Create & Update.
@@ -64,7 +66,7 @@ class MasteringDataFields {
 }
 
 export class CreateStudentDto extends MasteringDataFields {
-  @IsNotEmpty() @IsString() nisn: string;
+  @IsOptional() @IsString() nisn?: string;
   @IsNotEmpty() @IsString() nik: string;
   @IsNotEmpty() nama: string;
   @IsOptional() @IsDateString() tanggalLahir?: string;

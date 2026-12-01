@@ -1205,16 +1205,59 @@ export interface AppUser {
 // Student & Prediction
 // ---------------------------------------------------------------------
 
+export type KategoriAts = "BPB" | "LTM" | "DO";
+
+export const KATEGORI_ATS_LABEL: Record<KategoriAts, string> = {
+  BPB: "BPB (Belum Pernah Bersekolah)",
+  LTM: "LTM (Lulus Tidak Melanjutkan)",
+  DO: "DO (Putus Sekolah)",
+};
+
+export interface StudentAtsProfile {
+  id: number;
+  studentId: number;
+  atsId?: string | null;
+  kategoriAts?: KategoriAts | null;
+  statusVerifikasi?: string | null;
+  usiaCutOff?: string | null;
+  desilDtsen?: number | null;
+  sumberDataPendidikan?: string | null;
+  jenjangTerakhir?: string | null;
+  namaSatuanPendidikan?: string | null;
+  npsnAsal?: string | null;
+  kondisiSekarang?: string | null;
+  keteranganKondisi?: string | null;
+  arahanJalur?: string | null;
+  keteranganArahan?: string | null;
+  terakhirBersekolah?: string | null;
+  hasilVerifikasiLapangan?: string | null;
+  riwayatStatusMasalah?: string | null;
+  riwayatKeterangan?: string | null;
+  riwayatCatatan?: string | null;
+  riwayatTanggal?: string | null;
+  waktuScrape?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Student {
   id: number;
-  nisn: string;
+  nisn?: string | null;
   nik: string;
   nama: string;
+  tempatLahir?: string | null;
   tanggalLahir?: string | null;
   jenisKelamin?: string | null;
   kelas?: string | null;
   alamat?: string | null;
+  alamatJalan?: string | null;
+  desaKelurahan?: string | null;
+  kecamatan?: string | null;
+  kabupaten?: string | null;
+  provinsi?: string | null;
   namaOrtu?: string | null;
+  namaIbu?: string | null;
+  namaAyah?: string | null;
   kontakOrtu?: string | null;
   status: StudentStatus;
   numerasi?: number | null;
@@ -1224,6 +1267,8 @@ export interface Student {
   kodePenghasilanIbu?: number | null;
   schoolId?: number | null;
   school?: School | null;
+  // Profil ekstensi 1-ke-1 khusus data ATS (BPB / LTM / DO)
+  atsProfile?: StudentAtsProfile | null;
   // Alasan historis DO dari data sumber (Dapodik/ATS) — bukan Referral aktual.
   alasanDoRiskFactor?: RiskFactor | null;
   alasanDoKeterangan?: string | null;

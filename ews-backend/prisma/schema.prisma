@@ -81,6 +81,13 @@ enum StudentStatus {
   PINDAH
 }
 
+// Sub-kategori Anak Tidak Sekolah (ATS) sesuai standar Kemendikdasmen / Dapodik-Dukcapil
+enum KategoriAts {
+  BPB // Belum Pernah Bersekolah
+  LTM // Lulus Tidak Melanjutkan
+  DO // Putus Sekolah (Drop Out)
+}
+
 enum AttachmentOwnerType {
   CASE
   HOME_VISIT
@@ -382,8 +389,8 @@ model Regulation {
 // ---------------------------------------------------------------------
 
 model Student {
-  id           Int           @id @default(autoincrement())
-  nisn         String        @unique
+  id   Int     @id @default(autoincrement())
+  nisn String? @unique // nullable untuk anak BPB (Belum Pernah Bersekolah) yang belum memiliki NISN
 
   // SECURITY (UU PDP No. 27/2022): NIK disimpan TERENKRIPSI (AES-256-GCM, lihat
   // src/common/crypto.util.ts) — bukan plaintext. Karena ciphertext-nya acak per
@@ -494,8 +501,47 @@ model Student {
   predictions Prediction[]
   cases       Case[] // BR-01: satu siswa bisa punya banyak Case
   referrals   Referral[] // rujukan langsung (origin=DO_STUDENT), lih. model Referral
+  atsProfile  StudentAtsProfile? // profil ekstensi 1-ke-1 khusus data ATS (BPB/LTM/DO)
 
   @@map("students")
+}
+
+// Profil ekstensi 1-ke-1 khusus data Anak Tidak Sekolah (ATS: BPB / LTM / DO).
+// Dipisah dari `students` agar tabel utama tetap ramping, sementara seluruh atribut
+// sumber ATS (Desil DTSEN, Kategori ATS, Arahan Jalur, Riwayat Verifikasi, Sekolah Asal
+// non-master, dsb.) tersimpan lengkap dan mudah disinkronisasi ulang via `atsId`.
+model StudentAtsProfile {
+  id        Int     @id @default(autoincrement())
+  studentId Int     @unique
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  atsId                   String?      @unique // UUID unik dari sumber ATS (null untuk data DO legacy)
+  kategoriAts             KategoriAts?
+  statusVerifikasi        String? // "Belum diverifikasi" | "ATS"
+  usiaCutOff              String?
+  desilDtsen              Int? // 1-10 (tingkat kesejahteraan sosial-ekonomi)
+  sumberDataPendidikan    String?
+  jenjangTerakhir         String?
+  namaSatuanPendidikan    String?
+  npsnAsal                String?
+  kondisiSekarang         String?
+  keteranganKondisi       String?
+  arahanJalur             String?
+  keteranganArahan        String?
+  terakhirBersekolah      String?
+  hasilVerifikasiLapangan String?
+  riwayatStatusMasalah    String?
+  riwayatKeterangan       String?
+  riwayatCatatan          String?
+  riwayatTanggal          DateTime?
+  waktuScrape             DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kategoriAts])
+  @@index([desilDtsen])
+  @@map("student_ats_profiles")
 }
 
 // Prediction = hasil ML, BUKAN laporan (Ubiquitous Language) & BR-19: tidak membuat Case otomatis

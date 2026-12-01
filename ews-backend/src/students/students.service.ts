@@ -76,8 +76,12 @@ export class StudentsService {
 
   async create(dto: CreateStudentDto, user: CurrentUserPayload) {
     const nikHash = blindIndex(dto.nik);
+    const trimmedNisn = dto.nisn?.trim() || null;
+    const orConditions: any[] = [{ nikHash }];
+    if (trimmedNisn) orConditions.push({ nisn: trimmedNisn });
+
     const existing = await this.prisma.student.findFirst({
-      where: { OR: [{ nisn: dto.nisn }, { nikHash }] },
+      where: { OR: orConditions },
     });
     if (existing) throw new ConflictException("NISN/NIK siswa sudah terdaftar");
 
@@ -87,6 +91,7 @@ export class StudentsService {
     const created = await this.prisma.student.create({
       data: {
         ...data,
+        nisn: trimmedNisn,
         nik: encryptSensitive(dto.nik),
         nikHash,
         schoolId,
@@ -111,6 +116,14 @@ export class StudentsService {
           OR: [
             { nama: { contains: query.search, mode: "insensitive" as const } },
             { nisn: { contains: query.search, mode: "insensitive" as const } },
+            {
+              atsProfile: {
+                namaSatuanPendidikan: {
+                  contains: query.search,
+                  mode: "insensitive" as const,
+                },
+              },
+            },
             ...(searchIsExactNik ? [{ nikHash: blindIndex(query.search.trim()) }] : []),
           ],
         }
@@ -122,6 +135,20 @@ export class StudentsService {
       where.status = { not: query.excludeStatus };
     }
 
+    const atsFilter: Record<string, any> = {};
+    if (query.kategoriAts && ["BPB", "LTM", "DO"].includes(query.kategoriAts)) {
+      atsFilter.kategoriAts = query.kategoriAts;
+    }
+    if (query.desilDtsen) {
+      const parsedDesil = Number(query.desilDtsen);
+      if (Number.isInteger(parsedDesil) && parsedDesil >= 1 && parsedDesil <= 10) {
+        atsFilter.desilDtsen = parsedDesil;
+      }
+    }
+    if (Object.keys(atsFilter).length > 0) {
+      where.atsProfile = { is: atsFilter };
+    }
+
     if (user.role === "SEKOLAH" && user.schoolId) {
       where.schoolId = user.schoolId;
     }
@@ -130,7 +157,8 @@ export class StudentsService {
       this.prisma.student.findMany({
         where,
         include: {
-          school: { select: { id: true, nama: true } },
+          school: { select: { id: true, nama: true, jenjang: true, npsn: true } },
+          atsProfile: true,
           alasanDoRiskFactor: {
             select: { id: true, kode: true, nama: true, kategori: true },
           },
@@ -167,6 +195,7 @@ export class StudentsService {
       where: { id },
       include: {
         school: true,
+        atsProfile: true,
         predictions: { orderBy: { createdAt: "desc" }, take: 5 },
         cases: { orderBy: { createdAt: "desc" } },
         ...MASTER_INCLUDE,

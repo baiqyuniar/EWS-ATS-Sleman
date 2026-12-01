@@ -31,7 +31,7 @@ export class PredictionService {
   ): MlFeatures {
     const school = student.school;
     return {
-      nisn: student.nisn,
+      nisn: student.nisn ?? undefined,
       jk_bin:
         student.jenisKelamin === "L" ? 1 : student.jenisKelamin === "P" ? 0 : 1,
       num: dto?.num ?? student.numerasi ?? null,
@@ -190,7 +190,7 @@ export class PredictionService {
             ? `: ${mlResult.alasan_risiko.join(", ")}`
             : "";
           results.push({
-            nisn: student.nisn,
+            nisn: student.nisn ?? row.nisn,
             studentId: student.id,
             success: false,
             error: `Data Tidak Lengkap untuk model "${mlResult.model_dipakai}"${missingList}`,
@@ -234,7 +234,7 @@ export class PredictionService {
       });
 
       results.push({
-        nisn: student.nisn,
+        nisn: student.nisn ?? row.nisn,
         studentId: student.id,
         success: true,
         predictionId: prediction.id,

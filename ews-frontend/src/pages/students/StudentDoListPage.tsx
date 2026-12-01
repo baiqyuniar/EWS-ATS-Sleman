@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { UserX, Search, Loader2, Send } from "lucide-react";
+import { UserX, Search, Loader2, Send, Eye } from "lucide-react";
 
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Modal from "../../components/ui/Modal";
@@ -13,14 +13,55 @@ import { useToast } from "../../context/ToastContext";
 import { getStudents } from "../../services/students.service";
 import { createDoStudentReferral } from "../../services/referral.service";
 import { opdApi, riskFactorsApi } from "../../services/master.service";
-import type { RiskCategory, Student } from "../../types/api";
-import { RISK_LABEL } from "../../types/api";
+import type { KategoriAts, RiskCategory, Student } from "../../types/api";
+import { KATEGORI_ATS_LABEL, RISK_LABEL } from "../../types/api";
+
+const KATEGORI_BADGE_STYLE: Record<KategoriAts, string> = {
+  BPB: "bg-amber-50 text-amber-700 border border-amber-200",
+  LTM: "bg-indigo-50 text-indigo-700 border border-indigo-200",
+  DO: "bg-rose-50 text-rose-700 border border-rose-200",
+};
+
+function formatDateId(iso?: string | null): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function DetailRow({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string | number | null;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+        {label}
+      </span>
+      <span className="text-sm text-slate-800 break-words">
+        {value !== undefined && value !== null && String(value).trim() !== ""
+          ? String(value)
+          : "-"}
+      </span>
+    </div>
+  );
+}
 
 export default function StudentDoListPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [kategoriAts, setKategoriAts] = useState<string>("");
+  const [desilDtsen, setDesilDtsen] = useState<string>("");
+  const [detailTarget, setDetailTarget] = useState<Student | null>(null);
   const [target, setTarget] = useState<Student | null>(null);
   const [form, setForm] = useState<{
     opdId: string;
@@ -36,9 +77,16 @@ export default function StudentDoListPage() {
   const [formError, setFormError] = useState("");
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["students-do", page, search],
+    queryKey: ["students-do", page, search, kategoriAts, desilDtsen],
     queryFn: () =>
-      getStudents({ page, limit: 10, search, status: "PUTUS_SEKOLAH" }),
+      getStudents({
+        page,
+        limit: 10,
+        search,
+        status: "PUTUS_SEKOLAH",
+        ...(kategoriAts ? { kategoriAts } : {}),
+        ...(desilDtsen ? { desilDtsen } : {}),
+      }),
   });
 
   const { data: opdData } = useQuery({
@@ -52,7 +100,14 @@ export default function StudentDoListPage() {
 
   const openReferral = (student: Student) => {
     setTarget(student);
-    setForm({ opdId: "", riskFactorId: "", tingkatRisiko: "", catatan: "" });
+    setForm({
+      opdId: "",
+      riskFactorId: student.alasanDoRiskFactor?.id
+        ? String(student.alasanDoRiskFactor.id)
+        : "",
+      tingkatRisiko: "",
+      catatan: "",
+    });
     setFormError("");
   };
 
@@ -89,26 +144,63 @@ export default function StudentDoListPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex items-center gap-3">
-        </div>
-
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-100">
-            <div className="relative max-w-sm">
-              <Search
-                size={16}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                value={search}
+          <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-3 justify-between">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Cari nama / NISN / NIK / sekolah..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                />
+              </div>
+
+              <select
+                value={kategoriAts}
                 onChange={(e) => {
-                  setSearch(e.target.value);
+                  setKategoriAts(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Cari nama / NISN / NIK siswa..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-              />
+                aria-label="Filter Kategori ATS"
+                className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              >
+                <option value="">Semua Kategori ATS</option>
+                <option value="BPB">BPB (Belum Pernah Bersekolah)</option>
+                <option value="LTM">LTM (Lulus Tidak Melanjutkan)</option>
+                <option value="DO">DO (Putus Sekolah)</option>
+              </select>
+
+              <select
+                value={desilDtsen}
+                onChange={(e) => {
+                  setDesilDtsen(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter Desil DTSEN"
+                className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              >
+                <option value="">Semua Desil DTSEN</option>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => (
+                  <option key={d} value={String(d)}>
+                    Desil {d}
+                  </option>
+                ))}
+              </select>
             </div>
+
+            {meta && (
+              <span className="text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full whitespace-nowrap">
+                Total: {meta.total.toLocaleString("id-ID")} anak
+              </span>
+            )}
           </div>
 
           {isLoading ? (
@@ -123,63 +215,121 @@ export default function StudentDoListPage() {
             <EmptyState
               icon={UserX}
               title="Belum ada siswa Putus Sekolah"
-              description="Siswa berstatus Putus Sekolah akan muncul di sini."
+              description="Siswa berstatus Putus Sekolah / ATS sesuai filter akan muncul di sini."
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-slate-500 border-b border-slate-100">
-                    <th className="px-6 py-3 font-medium">NISN</th>
-                    <th className="px-6 py-3 font-medium">Nama</th>
-                    <th className="px-6 py-3 font-medium">Sekolah Asal</th>
-                    <th className="px-6 py-3 font-medium">
-                      Alasan DO (Data Dapodik)
+                    <th className="px-5 py-3 font-medium">NISN</th>
+                    <th className="px-5 py-3 font-medium">Nama</th>
+                    <th className="px-5 py-3 font-medium">Kategori / Desil</th>
+                    <th className="px-5 py-3 font-medium">Sekolah Asal</th>
+                    <th className="px-5 py-3 font-medium">
+                      Alasan / Riwayat Verif
                     </th>
-                    <th className="px-6 py-3 font-medium">
+                    <th className="px-5 py-3 font-medium">
                       Rujukan DO Terakhir
                     </th>
-                    <th className="px-6 py-3 font-medium text-right">Aksi</th>
+                    <th className="px-5 py-3 font-medium text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => {
                     const latestReferral = r.referrals?.[0];
+                    const ats = r.atsProfile;
+                    const schoolName =
+                      r.school?.nama || ats?.namaSatuanPendidikan || null;
+                    const jenjang =
+                      r.school?.jenjang || ats?.jenjangTerakhir || null;
+                    const lokasi = [r.desaKelurahan, r.kecamatan]
+                      .filter(Boolean)
+                      .join(", ");
+                    const primaryReason =
+                      r.alasanDoRiskFactor?.nama ||
+                      ats?.riwayatKeterangan ||
+                      null;
+                    const secondaryReason =
+                      r.alasanDoKeterangan || ats?.riwayatCatatan || null;
+
                     return (
                       <tr
                         key={r.id}
                         className="border-b border-slate-50 hover:bg-slate-50/60"
                       >
-                        <td className="px-6 py-3.5 font-mono text-xs text-slate-500">
-                          {r.nisn}
+                        <td className="px-5 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                          {r.nisn || "-"}
                         </td>
-                        <td className="px-6 py-3.5 font-medium text-slate-800 uppercase">
-                          {r.nama}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          {r.school?.nama ? (
-                            <span className="uppercase">{r.school.nama}</span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
+                        <td className="px-5 py-3.5">
+                          <p className="font-medium text-slate-800 uppercase">
+                            {r.nama}
+                          </p>
+                          {lokasi && (
+                            <p className="text-xs text-slate-400">{lokasi}</p>
                           )}
                         </td>
-                        <td className="px-6 py-3.5">
-                          {r.alasanDoRiskFactor ? (
-                            <div>
-                              <p className="text-xs font-medium text-slate-700">
-                                {r.alasanDoRiskFactor.nama}
-                              </p>
-                              {r.alasanDoKeterangan && (
-                                <p className="text-xs text-slate-400">
-                                  {r.alasanDoKeterangan}
-                                </p>
+                        <td className="px-5 py-3.5 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {ats?.kategoriAts ? (
+                              <span
+                                title={KATEGORI_ATS_LABEL[ats.kategoriAts]}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${KATEGORI_BADGE_STYLE[ats.kategoriAts]}`}
+                              >
+                                {ats.kategoriAts}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-400">-</span>
+                            )}
+                            {ats?.desilDtsen != null && (
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                                  ats.desilDtsen <= 3
+                                    ? "bg-red-50 text-red-700 border border-red-200"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                Desil {ats.desilDtsen}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {schoolName ? (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="uppercase text-slate-700 text-xs font-medium">
+                                {schoolName}
+                              </span>
+                              {jenjang && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                                  {jenjang}
+                                </span>
                               )}
                             </div>
                           ) : (
                             <span className="text-xs text-slate-400">-</span>
                           )}
                         </td>
-                        <td className="px-6 py-3.5">
+                        <td className="px-5 py-3.5 max-w-[240px]">
+                          {primaryReason || secondaryReason ? (
+                            <div>
+                              {primaryReason && (
+                                <p className="text-xs font-medium text-slate-700">
+                                  {primaryReason}
+                                </p>
+                              )}
+                              {secondaryReason &&
+                                secondaryReason !== primaryReason && (
+                                  <p className="text-xs text-slate-400 line-clamp-2">
+                                    {secondaryReason}
+                                  </p>
+                                )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">-</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
                           {latestReferral ? (
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs text-slate-600 uppercase">
@@ -196,14 +346,26 @@ export default function StudentDoListPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <button
-                            onClick={() => openReferral(r)}
-                            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition"
-                          >
-                            <Send size={14} />
-                            Rujuk ke OPD
-                          </button>
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setDetailTarget(r)}
+                              title="Lihat Detail Profil ATS"
+                              className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-2 rounded-xl transition"
+                            >
+                              <Eye size={14} />
+                              Detail
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openReferral(r)}
+                              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-xl transition"
+                            >
+                              <Send size={14} />
+                              Rujuk
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -223,6 +385,184 @@ export default function StudentDoListPage() {
         </div>
       </div>
 
+      {/* Modal Detail Profil ATS */}
+      <Modal
+        open={!!detailTarget}
+        onClose={() => setDetailTarget(null)}
+        title={`Detail Data ATS — ${detailTarget?.nama ?? ""}`}
+      >
+        {detailTarget && (
+          <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-3.5 bg-slate-50 rounded-2xl p-4">
+              <DetailRow label="NIK" value={detailTarget.nik} />
+              <DetailRow label="NISN" value={detailTarget.nisn} />
+              <DetailRow
+                label="Tempat / Tgl Lahir"
+                value={[
+                  detailTarget.tempatLahir,
+                  detailTarget.tanggalLahir
+                    ? formatDateId(detailTarget.tanggalLahir)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              />
+              <DetailRow
+                label="Jenis Kelamin"
+                value={
+                  detailTarget.jenisKelamin === "L"
+                    ? "Laki-laki"
+                    : detailTarget.jenisKelamin === "P"
+                      ? "Perempuan"
+                      : detailTarget.jenisKelamin
+                }
+              />
+              <DetailRow
+                label="Nama Ibu Kandung"
+                value={detailTarget.namaIbu || detailTarget.namaOrtu}
+              />
+              <DetailRow label="Nama Ayah" value={detailTarget.namaAyah} />
+              <div className="col-span-2">
+                <DetailRow
+                  label="Alamat / Wilayah"
+                  value={
+                    [
+                      detailTarget.alamatJalan || detailTarget.alamat,
+                      detailTarget.desaKelurahan,
+                      detailTarget.kecamatan
+                        ? `Kec. ${detailTarget.kecamatan}`
+                        : null,
+                      detailTarget.kabupaten
+                        ? `Kab. ${detailTarget.kabupaten}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || detailTarget.alamat
+                  }
+                />
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                Profil & Klasifikasi ATS
+              </h4>
+              <div className="grid grid-cols-2 gap-3.5 border border-slate-200 rounded-2xl p-4">
+                <DetailRow
+                  label="Kategori ATS"
+                  value={
+                    detailTarget.atsProfile?.kategoriAts
+                      ? KATEGORI_ATS_LABEL[detailTarget.atsProfile.kategoriAts]
+                      : null
+                  }
+                />
+                <DetailRow
+                  label="Desil DTSEN"
+                  value={
+                    detailTarget.atsProfile?.desilDtsen != null
+                      ? `Desil ${detailTarget.atsProfile.desilDtsen}`
+                      : null
+                  }
+                />
+                <DetailRow
+                  label="Status Verifikasi"
+                  value={detailTarget.atsProfile?.statusVerifikasi}
+                />
+                <DetailRow
+                  label="Usia Cut-Off"
+                  value={detailTarget.atsProfile?.usiaCutOff}
+                />
+                <DetailRow
+                  label="Satuan Pendidikan Asal"
+                  value={
+                    detailTarget.school?.nama ||
+                    detailTarget.atsProfile?.namaSatuanPendidikan
+                  }
+                />
+                <DetailRow
+                  label="Jenjang / Kelas / NPSN"
+                  value={[
+                    detailTarget.school?.jenjang ||
+                      detailTarget.atsProfile?.jenjangTerakhir,
+                    detailTarget.kelas ? `Kelas ${detailTarget.kelas}` : null,
+                    detailTarget.school?.npsn ||
+                      detailTarget.atsProfile?.npsnAsal,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                />
+                <DetailRow
+                  label="Sumber Data Pendidikan"
+                  value={detailTarget.atsProfile?.sumberDataPendidikan}
+                />
+                <DetailRow
+                  label="Terakhir Bersekolah"
+                  value={detailTarget.atsProfile?.terakhirBersekolah}
+                />
+                <DetailRow
+                  label="Kondisi Sekarang"
+                  value={detailTarget.atsProfile?.kondisiSekarang}
+                />
+                <DetailRow
+                  label="Arahan Jalur"
+                  value={
+                    [
+                      detailTarget.atsProfile?.arahanJalur,
+                      detailTarget.atsProfile?.keteranganArahan,
+                    ]
+                      .filter(Boolean)
+                      .join(" — ")
+                  }
+                />
+                <DetailRow
+                  label="Hasil Verifikasi Lapangan"
+                  value={detailTarget.atsProfile?.hasilVerifikasiLapangan}
+                />
+                <DetailRow
+                  label="ID ATS"
+                  value={detailTarget.atsProfile?.atsId}
+                />
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                Riwayat Verifikasi & Alasan
+              </h4>
+              <div className="grid grid-cols-2 gap-3.5 border border-slate-200 rounded-2xl p-4">
+                <DetailRow
+                  label="Status Masalah"
+                  value={detailTarget.atsProfile?.riwayatStatusMasalah}
+                />
+                <DetailRow
+                  label="Tanggal Verifikasi"
+                  value={formatDateId(detailTarget.atsProfile?.riwayatTanggal)}
+                />
+                <div className="col-span-2">
+                  <DetailRow
+                    label="Faktor Risiko / Keterangan"
+                    value={
+                      detailTarget.atsProfile?.riwayatKeterangan ||
+                      detailTarget.alasanDoRiskFactor?.nama
+                    }
+                  />
+                </div>
+                <div className="col-span-2">
+                  <DetailRow
+                    label="Catatan"
+                    value={
+                      detailTarget.atsProfile?.riwayatCatatan ||
+                      detailTarget.alasanDoKeterangan
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Rujuk ke OPD */}
       <Modal
         open={!!target}
         onClose={() => setTarget(null)}
@@ -238,9 +578,9 @@ export default function StudentDoListPage() {
           <ErrorAlert message={formError} />
           <p className="text-xs text-slate-500 bg-slate-50 rounded-2xl px-4 py-3">
             Rujukan ini berlaku langsung untuk siswa berstatus Putus Sekolah
-            (DO), tanpa melalui alur Kasus. OPD tujuan akan menerima notifikasi
-            dan dapat melakukan verifikasi, intervensi, serta mencatat progres
-            penanganan.
+            (DO) / ATS, tanpa melalui alur Kasus. OPD tujuan akan menerima
+            notifikasi dan dapat melakukan verifikasi, intervensi, serta
+            mencatat progres penanganan.
           </p>
           <div>
             <label className="text-sm font-medium text-slate-700 mb-1.5 block">

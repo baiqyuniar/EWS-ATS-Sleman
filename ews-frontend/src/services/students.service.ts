@@ -12,6 +12,8 @@ export interface StudentQuery {
   search?: string;
   status?: string;
   excludeStatus?: string;
+  kategoriAts?: string;
+  desilDtsen?: string;
 }
 
 export const getStudents = async (query: StudentQuery = {}): Promise<Paginated<Student>> => {
