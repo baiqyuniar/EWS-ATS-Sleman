@@ -47,6 +47,9 @@ jobs:
           echo "🌱 2b. Seeding Puskesmas Data & Users..."
           npm run seed:puskesmas
 
+          echo "🌱 2c. Seeding Data ATS -> Siswa Putus Sekolah (DO)..."
+          npm run seed:ats-do
+
           echo "🔄 3. Restarting Backend Service (PM2)..."
           pm2 restart ews_be
 
