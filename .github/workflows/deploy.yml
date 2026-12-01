@@ -41,6 +41,7 @@ jobs:
           echo "⚙️ 2. Building Backend (ews-backend)..."
           cd ews-backend
           npx prisma migrate deploy
+          npx prisma generate
           npm run build
 
           echo "🌱 2b. Seeding Puskesmas Data & Users..."
