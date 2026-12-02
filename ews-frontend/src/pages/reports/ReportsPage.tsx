@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../../layouts/DashboardLayout";
+import Pagination from "../../components/ui/Pagination";
 import {
   getRekap,
   getStatistikSekolah,
@@ -949,26 +950,15 @@ export default function ReportsPage() {
                   </table>
 
                   {/* Pagination Sekolah */}
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-100 text-xs text-slate-500">
-                    <span>
-                      Halaman {schoolPage} dari {totalSchoolPages} (Total {filteredSchools.length} sekolah)
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setSchoolPage((p) => Math.max(1, p - 1))}
-                        disabled={schoolPage <= 1}
-                        className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                      >
-                        Sebelumnya
-                      </button>
-                      <button
-                        onClick={() => setSchoolPage((p) => Math.min(totalSchoolPages, p + 1))}
-                        disabled={schoolPage >= totalSchoolPages}
-                        className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                      >
-                        Berikutnya
-                      </button>
-                    </div>
+                  <div className="pt-2">
+                    <p className="text-xs text-slate-500 px-4">
+                      Total {filteredSchools.length} sekolah
+                    </p>
+                    <Pagination
+                      page={schoolPage}
+                      totalPages={totalSchoolPages}
+                      onChange={setSchoolPage}
+                    />
                   </div>
                 </div>
               )}
@@ -1068,26 +1058,15 @@ export default function ReportsPage() {
                   </table>
 
                   {/* Pagination Kasus */}
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-100 text-xs text-slate-500">
-                    <span>
-                      Halaman {casePage} dari {totalCasePages} (Total {filteredCases.length} kasus)
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setCasePage((p) => Math.max(1, p - 1))}
-                        disabled={casePage <= 1}
-                        className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                      >
-                        Sebelumnya
-                      </button>
-                      <button
-                        onClick={() => setCasePage((p) => Math.min(totalCasePages, p + 1))}
-                        disabled={casePage >= totalCasePages}
-                        className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                      >
-                        Berikutnya
-                      </button>
-                    </div>
+                  <div className="pt-2">
+                    <p className="text-xs text-slate-500 px-4">
+                      Total {filteredCases.length} kasus
+                    </p>
+                    <Pagination
+                      page={casePage}
+                      totalPages={totalCasePages}
+                      onChange={setCasePage}
+                    />
                   </div>
                 </div>
               )}
