@@ -17,9 +17,29 @@ import { blindIndex, decryptSensitive, encryptSensitive } from "../common/crypto
 // SECURITY: NIK disimpan terenkripsi (lihat src/common/crypto.util.ts) — helper di
 // bawah ini men-decrypt kolom `nik` sebelum data dikembalikan ke client, dan
 // dipakai konsisten di findAll/findOne supaya tidak ada jalur yang lupa decrypt.
-function withDecryptedNik<T extends { nik?: string | null }>(student: T): T {
+function withDecryptedNik<
+  T extends { nik?: string | null; nikAyah?: string | null; nikIbu?: string | null },
+>(student: T): T {
   if (!student) return student;
-  return { ...student, nik: decryptSensitive(student.nik ?? null) ?? student.nik };
+  return {
+    ...student,
+    nik: decryptSensitive(student.nik ?? null) ?? student.nik,
+    // NIK ayah/ibu juga terenkripsi (data lama plaintext tetap terbaca — lihat decryptSensitive).
+    nikAyah: decryptSensitive(student.nikAyah ?? null) ?? student.nikAyah,
+    nikIbu: decryptSensitive(student.nikIbu ?? null) ?? student.nikIbu,
+  };
+}
+
+// Enkripsi NIK ayah/ibu (hanya jika diisi dan belum terenkripsi) sebelum disimpan.
+function encryptParentNiks<T extends { nikAyah?: string | null; nikIbu?: string | null }>(
+  data: T,
+): T {
+  const out: any = { ...data };
+  for (const k of ["nikAyah", "nikIbu"] as const) {
+    const v = out[k];
+    if (typeof v === "string" && v && !v.startsWith("v1:")) out[k] = encryptSensitive(v);
+  }
+  return out;
 }
 
 // Relasi mastering data yang ditampilkan di detail/list siswa. Dipisah supaya
@@ -90,7 +110,7 @@ export class StudentsService {
       user.role === "SEKOLAH" ? (user.schoolId ?? undefined) : data.schoolId;
     const created = await this.prisma.student.create({
       data: {
-        ...data,
+        ...encryptParentNiks(data),
         nisn: trimmedNisn,
         nik: encryptSensitive(dto.nik),
         nikHash,
@@ -251,7 +271,7 @@ export class StudentsService {
     const updated = await this.prisma.student.update({
       where: { id },
       data: {
-        ...data,
+        ...encryptParentNiks(data),
         ...nikUpdate,
         tanggalLahir: data.tanggalLahir
           ? new Date(data.tanggalLahir)

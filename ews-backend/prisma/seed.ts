@@ -10,8 +10,17 @@ const prisma = new PrismaClient();
 // SECURITY: NIK disimpan terenkripsi (lihat src/common/crypto.util.ts) — seed data
 // juga wajib melalui ini, bukan hanya jalur aplikasi (StudentsService), supaya tidak
 // ada NIK plaintext yang masuk ke database lewat `npm run seed`.
-function encryptNikFields<T extends { nik: string }>(row: T): T & { nikHash: string } {
-  return { ...row, nik: encryptSensitive(row.nik), nikHash: blindIndex(row.nik) };
+function encryptNikFields<T extends { nik: string; nikAyah?: string; nikIbu?: string }>(
+  row: T,
+): T & { nikHash: string } {
+  return {
+    ...row,
+    nik: encryptSensitive(row.nik),
+    nikHash: blindIndex(row.nik),
+    // NIK ayah/ibu juga dienkripsi (bila ada)
+    ...(row.nikAyah ? { nikAyah: encryptSensitive(row.nikAyah) } : {}),
+    ...(row.nikIbu ? { nikIbu: encryptSensitive(row.nikIbu) } : {}),
+  };
 }
 
 function loadJson<T>(fileName: string): T {
