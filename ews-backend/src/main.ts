@@ -29,6 +29,8 @@ async function bootstrap() {
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000",
+    "https://gandheng-ats.slemankab.go.id",
+    "https://devgandheng-ats.slemankab.go.id",
     ...envOrigins,
   ];
 
@@ -39,7 +41,7 @@ async function bootstrap() {
       if (!isProd || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error(`Origin ${origin} blocked by CORS`));
+      return callback(null, false);
     },
     credentials: true,
     methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],

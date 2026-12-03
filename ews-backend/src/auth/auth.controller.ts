@@ -61,11 +61,11 @@
 //   }
 // }
 
-import { Body, Controller, Get, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { CaptchaService } from './captcha.service';
 import { LoginDto, ChangePasswordDto } from './dto/login.dto';
@@ -93,12 +93,17 @@ export class AuthController {
   // Jika user membuka /api/auth/login langsung di browser (HTTP GET),
   // arahkan otomatis ke halaman UI login frontend agar tidak memunculkan 404 Cannot GET.
   @Get('login')
-  getLogin(@Res() res: Response) {
+  getLogin(@Req() req: Request, @Res() res: Response) {
+    const host = req.headers.host || '';
+    // Jika diakses lewat domain production/staging (di balik Nginx reverse proxy),
+    // arahkan ke /login di domain yang sama agar tidak nyasar ke domain lain (mis. devgandheng).
+    if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+      return res.redirect('/login');
+    }
     const corsOrigin = this.config.get<string>('CORS_ORIGIN') || 'http://localhost:5173';
     const origins = corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
     const target =
       origins.find((o) => o.includes('localhost') || o.includes('5173')) ||
-      origins[0] ||
       'http://localhost:5173';
     return res.redirect(`${target}/login`);
   }
