@@ -10,6 +10,7 @@ import { ErrorAlert } from "../../components/ui/Alert";
 import { AssignmentStatusBadge, RiskBadge } from "../../components/ui/Badge";
 import { apiErrorMessage } from "../../lib/api";
 import { useToast } from "../../context/ToastContext";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { getStudents } from "../../services/students.service";
 import { createDoStudentReferral } from "../../services/referral.service";
 import { opdApi, riskFactorsApi } from "../../services/master.service";
@@ -59,6 +60,7 @@ export default function StudentDoListPage() {
   const toast = useToast();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [kategoriAts, setKategoriAts] = useState<string>("");
   const [desilDtsen, setDesilDtsen] = useState<string>("");
   const [detailTarget, setDetailTarget] = useState<Student | null>(null);
@@ -77,16 +79,17 @@ export default function StudentDoListPage() {
   const [formError, setFormError] = useState("");
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["students-do", page, search, kategoriAts, desilDtsen],
+    queryKey: ["students-do", page, debouncedSearch, kategoriAts, desilDtsen],
     queryFn: () =>
       getStudents({
         page,
         limit: 10,
-        search,
+        search: debouncedSearch,
         status: "PUTUS_SEKOLAH",
         ...(kategoriAts ? { kategoriAts } : {}),
         ...(desilDtsen ? { desilDtsen } : {}),
       }),
+    placeholderData: (prev) => prev,
   });
 
   const { data: opdData } = useQuery({

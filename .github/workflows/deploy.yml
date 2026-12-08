@@ -40,6 +40,9 @@ jobs:
 
           echo "⚙️ 2. Building Backend (ews-backend)..."
           cd ews-backend
+          if [ -f .env ]; then
+            sed -i 's/@localhost:5432/@127.0.0.1:5432/' .env
+          fi
           npx prisma migrate deploy
           npx prisma generate
           npm run build
@@ -51,7 +54,7 @@ jobs:
           npm run seed:ats-do
 
           echo "🔄 3. Restarting Backend Service (PM2)..."
-          pm2 restart ews_be
+          pm2 restart ews_be --update-env
 
           echo "🎨 4. Building Frontend (ews-frontend)..."
           cd ../ews-frontend

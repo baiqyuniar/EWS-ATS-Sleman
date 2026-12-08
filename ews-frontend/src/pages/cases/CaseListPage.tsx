@@ -19,6 +19,7 @@ import { CaseStatusBadge, CaseSourceBadge } from "../../components/ui/Badge";
 import Pagination from "../../components/ui/Pagination";
 import EmptyState from "../../components/ui/EmptyState";
 import { useAuth } from "../../hooks/useAuth";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import CasePdfReportModal from "../../components/cases/CasePdfReportModal";
 
 export default function CaseListPage() {
@@ -26,20 +27,22 @@ export default function CaseListPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [status, setStatus] = useState<CaseStatus | "">("");
   const [source, setSource] = useState<CaseSource | "">("");
   const [selectedPdfCase, setSelectedPdfCase] = useState<Case | null>(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["cases", page, search, status, source],
+    queryKey: ["cases", page, debouncedSearch, status, source],
     queryFn: () =>
       getCases({
         page,
         limit: 10,
-        search: search || undefined,
+        search: debouncedSearch || undefined,
         status: (status || undefined) as CaseStatus | undefined,
         source: (source || undefined) as CaseSource | undefined,
       }),
+    placeholderData: (prev) => prev,
   });
 
   const canCreatePelaporan = role === "SEKOLAH";

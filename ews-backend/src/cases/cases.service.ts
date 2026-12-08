@@ -17,6 +17,20 @@ import {
 } from "./dto/case.dto";
 import { CurrentUserPayload } from "../auth/current-user.decorator";
 import { buildPaginationMeta } from "../common/pagination.dto";
+import { blindIndex, decryptSensitive } from "../common/crypto.util";
+
+function withDecryptedCaseStudent<T extends { student?: any }>(kase: T): T {
+  if (!kase?.student) return kase;
+  return {
+    ...kase,
+    student: {
+      ...kase.student,
+      nik: decryptSensitive(kase.student.nik ?? null) ?? kase.student.nik,
+      nikAyah: decryptSensitive(kase.student.nikAyah ?? null) ?? kase.student.nikAyah,
+      nikIbu: decryptSensitive(kase.student.nikIbu ?? null) ?? kase.student.nikIbu,
+    },
+  };
+}
 
 const CASE_INCLUDE = {
   student: { include: { school: true } },
@@ -274,17 +288,21 @@ export class CasesService {
 
   async findAll(query: FindCasesQueryDto, user: CurrentUserPayload) {
     const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const limit = Math.min(query.limit ?? 20, 100);
+    const trimmedSearch = query.search?.trim() || "";
 
     const where: any = {};
     if (query.status) where.status = query.status;
     if (query.source) where.source = query.source;
-    if (query.search) {
-      where.OR = [
-        { nomorKasus: { contains: query.search, mode: "insensitive" } },
-        { student: { nama: { contains: query.search, mode: "insensitive" } } },
-        { student: { nisn: { contains: query.search } } },
-      ];
+    if (trimmedSearch) {
+      const isExactNik = /^\d{16}$/.test(trimmedSearch);
+      where.OR = isExactNik
+        ? [{ student: { nikHash: blindIndex(trimmedSearch) } }]
+        : [
+            { nomorKasus: { contains: trimmedSearch, mode: "insensitive" } },
+            { student: { nama: { contains: trimmedSearch, mode: "insensitive" } } },
+            { student: { nisn: { contains: trimmedSearch } } },
+          ];
     }
 
     // Data scoping per role (Authorization Matrix: Case CRUD = Sekolah/Kapanewon; OPD only sees referred cases BR-11)
@@ -301,7 +319,10 @@ export class CasesService {
       this.prisma.case.count({ where }),
     ]);
 
-    return { data, meta: buildPaginationMeta(total, page, limit) };
+    return {
+      data: data.map(withDecryptedCaseStudent),
+      meta: buildPaginationMeta(total, page, limit),
+    };
   }
 
   // BOLA fix: sebelumnya findOne(caseId) tidak menerima `user` sama sekali — siapa pun
@@ -316,7 +337,7 @@ export class CasesService {
     // 404 (bukan 403) baik untuk "tidak ada" maupun "ada tapi bukan wewenang Anda" —
     // supaya tidak membocorkan keberadaan Case milik pihak lain.
     if (!kase) throw new NotFoundException("Case tidak ditemukan");
-    return kase;
+    return withDecryptedCaseStudent(kase);
   }
 
   async getTimeline(caseId: number, user: CurrentUserPayload) {

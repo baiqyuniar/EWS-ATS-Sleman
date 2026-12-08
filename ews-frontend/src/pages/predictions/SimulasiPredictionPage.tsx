@@ -15,11 +15,13 @@ import { RiskBadge } from "../../components/ui/Badge";
 import { ErrorAlert } from "../../components/ui/Alert";
 import { apiErrorMessage } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 
 export default function SimulasiPredictionPage() {
   const { role } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [studentId, setStudentId] = useState<number | null>(null);
   const [overrides, setOverrides] = useState<
     Partial<SimulatePredictionPayload>
@@ -32,9 +34,9 @@ export default function SimulasiPredictionPage() {
   const [showSulingjarLegend, setShowSulingjarLegend] = useState(false);
 
   const { data: studentData, isFetching } = useQuery({
-    queryKey: ["students-search", search],
-    queryFn: () => getStudents({ search, limit: 8 }),
-    enabled: search.length > 1,
+    queryKey: ["students-search", debouncedSearch],
+    queryFn: () => getStudents({ search: debouncedSearch, limit: 8 }),
+    enabled: debouncedSearch.trim().length > 1 && !studentId,
   });
 
   const { data: actionable } = useQuery({

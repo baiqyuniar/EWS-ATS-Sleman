@@ -222,6 +222,7 @@ model School {
   users    User[]
   students Student[]
 
+  @@index([kapanewon])
   @@map("schools")
 }
 
@@ -503,6 +504,9 @@ model Student {
   referrals   Referral[] // rujukan langsung (origin=DO_STUDENT), lih. model Referral
   atsProfile  StudentAtsProfile? // profil ekstensi 1-ke-1 khusus data ATS (BPB/LTM/DO)
 
+  @@index([status, nama])
+  @@index([schoolId, status, nama])
+  @@index([kecamatan, status])
   @@map("students")
 }
 
@@ -571,6 +575,9 @@ model Prediction {
   riskFactors PredictionRiskFactor[]
   cases       Case[] // a case may reference the prediction that recommended it (not auto-created)
 
+  @@index([studentId, createdAt(sort: Desc)])
+  @@index([riskCategory, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
   @@map("predictions")
 }
 
@@ -621,6 +628,8 @@ model Case {
 
   @@index([status])
   @@index([studentId])
+  @@index([createdAt(sort: Desc)])
+  @@index([source, status])
   @@map("cases")
 }
 
@@ -710,6 +719,8 @@ model Referral {
 
   // Cegah rujukan duplikat ke OPD yang sama untuk Case yang sama.
   @@unique([caseId, opdId])
+  @@index([opdId, status])
+  @@index([studentId, origin, createdAt(sort: Desc)])
   @@map("referrals")
 }
 
