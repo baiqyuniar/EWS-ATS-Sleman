@@ -5,97 +5,255 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      deploy_backend:
+        description: "Build & deploy Backend (ews-backend)"
+        type: boolean
+        default: true
+      deploy_frontend:
+        description: "Build & deploy Frontend (ews-frontend)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 jobs:
+  # ------------------------------------------------------------------
+  # JOB 1: Kompilasi berat di Cloud GitHub (CPU 4-core, RAM 16 GB)
+  # agar VPS produksi tidak terbebani tsc / vite build / swap disk.
+  # ------------------------------------------------------------------
+  build:
+    name: Build Artifacts (Cloud)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      backend: ${{ steps.changes.outputs.backend }}
+      backend_deps: ${{ steps.changes.outputs.backend_deps }}
+      prisma_schema: ${{ steps.changes.outputs.prisma_schema }}
+      prisma_migrations: ${{ steps.changes.outputs.prisma_migrations }}
+      frontend: ${{ steps.changes.outputs.frontend }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed components
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "backend=${{ inputs.deploy_backend }}" >> "$GITHUB_OUTPUT"
+            echo "backend_deps=false" >> "$GITHUB_OUTPUT"
+            echo "prisma_schema=${{ inputs.deploy_backend }}" >> "$GITHUB_OUTPUT"
+            echo "prisma_migrations=${{ inputs.deploy_backend }}" >> "$GITHUB_OUTPUT"
+            echo "frontend=${{ inputs.deploy_frontend }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "backend_deps=true" >> "$GITHUB_OUTPUT"
+            echo "prisma_schema=true" >> "$GITHUB_OUTPUT"
+            echo "prisma_migrations=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "$BEFORE" "$AFTER")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          has() { echo "$CHANGED" | grep -qE "$1" && echo "true" || echo "false"; }
+
+          if [ "$(has '^\.github/workflows/deploy\.yml$')" = "true" ]; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "backend_deps=false" >> "$GITHUB_OUTPUT"
+            echo "prisma_schema=false" >> "$GITHUB_OUTPUT"
+            echo "prisma_migrations=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "backend=$(has '^ews-backend/')" >> "$GITHUB_OUTPUT"
+          echo "backend_deps=$(has '^ews-backend/package(-lock)?\.json$')" >> "$GITHUB_OUTPUT"
+          echo "prisma_schema=$(has '^ews-backend/prisma/schema\.prisma$')" >> "$GITHUB_OUTPUT"
+          echo "prisma_migrations=$(has '^ews-backend/prisma/migrations/')" >> "$GITHUB_OUTPUT"
+          echo "frontend=$(has '^ews-frontend/')" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        if: steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            ews-backend/package-lock.json
+            ews-frontend/package-lock.json
+
+      - name: Build Backend (ews-backend)
+        if: steps.changes.outputs.backend == 'true'
+        working-directory: ews-backend
+        run: |
+          npm ci
+          npx prisma generate
+          npm run build
+
+      - name: Upload Backend dist artifact
+        if: steps.changes.outputs.backend == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-dist
+          path: ews-backend/dist
+          retention-days: 1
+
+      - name: Build Frontend (ews-frontend)
+        if: steps.changes.outputs.frontend == 'true'
+        working-directory: ews-frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload Frontend dist artifact
+        if: steps.changes.outputs.frontend == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: ews-frontend/dist
+          retention-days: 1
+
+  # ------------------------------------------------------------------
+  # JOB 2: Deploy ringan di VPS self-hosted (~15-30 detik)
+  # Tanpa kompilasi di VPS dan tanpa seeding berulang.
+  # ------------------------------------------------------------------
   deploy:
     name: Deploy to Production
+    needs: build
+    if: needs.build.outputs.backend == 'true' || needs.build.outputs.frontend == 'true'
     runs-on: self-hosted
     permissions:
       contents: read
 
     steps:
-      - name: Update & Build EWS-ATS Sleman
+      - name: Download Backend artifact
+        if: needs.build.outputs.backend == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-dist
+          path: ${{ runner.temp }}/ews-artifacts/backend-dist
+
+      - name: Download Frontend artifact
+        if: needs.build.outputs.frontend == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: ${{ runner.temp }}/ews-artifacts/frontend-dist
+
+      - name: Apply Release on Production Server
+        env:
+          DEPLOY_BACKEND: ${{ needs.build.outputs.backend }}
+          INSTALL_BACKEND_DEPS: ${{ needs.build.outputs.backend_deps }}
+          RUN_PRISMA_GENERATE: ${{ needs.build.outputs.prisma_schema }}
+          RUN_PRISMA_MIGRATE: ${{ needs.build.outputs.prisma_migrations }}
+          DEPLOY_FRONTEND: ${{ needs.build.outputs.frontend }}
+          ARTIFACT_DIR: ${{ runner.temp }}/ews-artifacts
+          TARGET_SHA: ${{ github.sha }}
+          SUDO_PASS_SECRET: ${{ secrets.SERVER_SUDO_PASS }}
         run: |
           set -e
           echo "=========================================="
-          echo "🚀 Starting EWS-ATS Sleman Deployment"
+          echo "🚀 Starting Fast Deployment (EWS-ATS Sleman)"
+          echo "   Backend : $DEPLOY_BACKEND (deps=$INSTALL_BACKEND_DEPS, migrate=$RUN_PRISMA_MIGRATE, generate=$RUN_PRISMA_GENERATE)"
+          echo "   Frontend: $DEPLOY_FRONTEND"
           echo "=========================================="
 
-          # Load NVM & Node environment jika server menggunakan NVM
           export NVM_DIR="$HOME/.nvm"
           [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
-          # Masuk ke folder aplikasi
           cd ~/apps/EWS-ATS
 
-          echo "📥 1. Pulling latest code from GitHub..."
-          # Pastikan safe directory dan gunakan token GitHub Actions (bebas kendala SSH key)
+          echo "📥 1. Syncing repository to $TARGET_SHA..."
           git config --global --add safe.directory /home/disdik/apps/EWS-ATS || true
-          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/baiqyuniar/EWS-ATS-Sleman.git
-          # Bersihkan ref lama/bentrok jika ada agar fetch tidak error "reference already exists"
+          git remote set-url origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/baiqyuniar/EWS-ATS-Sleman.git"
           git update-ref -d refs/remotes/origin/main 2>/dev/null || true
           git remote prune origin 2>/dev/null || true
           git fetch --prune origin main
-          git reset --hard FETCH_HEAD
+          git reset --hard "$TARGET_SHA"
 
-          echo "⚙️ 2. Building Backend (ews-backend)..."
-          cd ews-backend
-          if [ -f .env ]; then
-            sed -i 's/@localhost:5432/@127.0.0.1:5432/' .env
-          fi
-          npx prisma migrate deploy
-          npx prisma generate
-          npm run build
+          if [ "$DEPLOY_BACKEND" = "true" ]; then
+            echo "⚙️ 2. Deploying Backend (ews-backend)..."
+            cd ~/apps/EWS-ATS/ews-backend
 
-          echo "🌱 2b. Seeding Puskesmas Data & Users..."
-          npm run seed:puskesmas
-
-          echo "🌱 2c. Seeding Data ATS -> Siswa Putus Sekolah (DO)..."
-          npm run seed:ats-do
-
-          echo "🔄 3. Restarting Backend Service (PM2)..."
-          pm2 restart ews_be --update-env
-
-          echo "🎨 4. Building Frontend (ews-frontend)..."
-          cd ../ews-frontend
-          npm run build
-
-          echo "🌐 5. Deploying Frontend to Web Server..."
-          echo "Copying dist to /var/www/html/dist/..."
-
-          # SECURITY: Mencegah kebocoran password di repositori publik/kolaborator.
-          # Prioritas sumber password sudo:
-          # 1. GitHub Repository Secret: SERVER_SUDO_PASS (paling direkomendasikan)
-          # 2. Berkas kredensial lokal di server: ~/.deploy_sudo_pass (chmod 600)
-          # 3. Sudo passwordless (NOPASSWD) jika sudah dikonfigurasi di /etc/sudoers.d/
-          SUDO_PASS="${{ secrets.SERVER_SUDO_PASS }}"
-          if [ -z "$SUDO_PASS" ] && [ -f "$HOME/.deploy_sudo_pass" ]; then
-            SUDO_PASS=$(cat "$HOME/.deploy_sudo_pass" 2>/dev/null || true)
-          fi
-
-          run_sudo() {
-            if [ -n "$SUDO_PASS" ]; then
-              printf '%s\n' "$SUDO_PASS" | sudo -S "$@"
-            elif sudo -n true 2>/dev/null; then
-              sudo -n "$@"
-            else
-              echo "❌ Gagal: sudo membutuhkan password namun password tidak ditemukan."
-              echo "💡 Solusi: Jalankan 'echo \"PASSWORD_SUDO\" > ~/.deploy_sudo_pass && chmod 600 ~/.deploy_sudo_pass' di server,"
-              echo "   atau tambahkan Secret 'SERVER_SUDO_PASS' di GitHub Repository Settings -> Secrets and variables -> Actions."
-              exit 1
+            if [ -f .env ]; then
+              sed -i 's/@localhost:5432/@127.0.0.1:5432/' .env
             fi
-          }
 
-          run_sudo mkdir -p /var/www/html/dist
-          run_sudo cp -rf dist/* /var/www/html/dist/
-          run_sudo cp -rf dist/* /var/www/html/ 2>/dev/null || true
-          run_sudo chown -R www-data:www-data /var/www/html 2>/dev/null || true
+            if [ "$INSTALL_BACKEND_DEPS" = "true" ] || [ ! -d node_modules ]; then
+              echo "📦 Installing backend dependencies..."
+              npm ci
+            fi
 
-          # 6. Restart Nginx Web Server
-          echo "🔄 6. Restarting Web Server..."
-          run_sudo systemctl restart nginx 2>/dev/null || true
-          run_sudo systemctl reload apache2 2>/dev/null || true
+            if [ "$RUN_PRISMA_MIGRATE" = "true" ]; then
+              echo "🗄️ Running Prisma migrations..."
+              npx prisma migrate deploy
+            fi
+
+            if [ "$RUN_PRISMA_GENERATE" = "true" ] || [ ! -d node_modules/.prisma ]; then
+              echo "🧬 Regenerating Prisma Client..."
+              npx prisma generate
+            fi
+
+            echo "📂 Copying pre-built backend dist..."
+            rm -rf dist
+            mkdir -p dist
+            cp -rf "$ARTIFACT_DIR/backend-dist/." dist/
+
+            echo "🔄 Restarting Backend Service (PM2)..."
+            pm2 restart ews_be --update-env
+          else
+            echo "⏭️ Skipping Backend (no changes in ews-backend/)."
+          fi
+
+          if [ "$DEPLOY_FRONTEND" = "true" ]; then
+            echo "🌐 3. Deploying Frontend to Web Server..."
+            SUDO_PASS="$SUDO_PASS_SECRET"
+            if [ -z "$SUDO_PASS" ] && [ -f "$HOME/.deploy_sudo_pass" ]; then
+              SUDO_PASS=$(cat "$HOME/.deploy_sudo_pass" 2>/dev/null || true)
+            fi
+
+            run_sudo() {
+              if [ -n "$SUDO_PASS" ]; then
+                printf '%s\n' "$SUDO_PASS" | sudo -S "$@"
+              elif sudo -n true 2>/dev/null; then
+                sudo -n "$@"
+              else
+                echo "❌ Gagal: sudo membutuhkan password namun password tidak ditemukan."
+                echo "💡 Solusi: Jalankan 'echo \"PASSWORD_SUDO\" > ~/.deploy_sudo_pass && chmod 600 ~/.deploy_sudo_pass' di server,"
+                echo "   atau tambahkan Secret 'SERVER_SUDO_PASS' di GitHub Repository Settings -> Secrets and variables -> Actions."
+                exit 1
+              fi
+            }
+
+            run_sudo mkdir -p /var/www/html/dist
+            run_sudo cp -rf "$ARTIFACT_DIR/frontend-dist/." /var/www/html/dist/
+            run_sudo cp -rf "$ARTIFACT_DIR/frontend-dist/." /var/www/html/ 2>/dev/null || true
+            run_sudo chown -R www-data:www-data /var/www/html 2>/dev/null || true
+
+            echo "🔄 Reloading Web Server..."
+            run_sudo systemctl reload nginx 2>/dev/null || run_sudo systemctl restart nginx 2>/dev/null || true
+            run_sudo systemctl reload apache2 2>/dev/null || true
+          else
+            echo "⏭️ Skipping Frontend (no changes in ews-frontend/)."
+          fi
+
+          rm -rf "$ARTIFACT_DIR"
 
           echo "=========================================="
-          echo "✅ Deployment completed successfully!"
+          echo "✅ Fast deployment completed successfully!"
           echo "=========================================="
