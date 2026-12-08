@@ -44,16 +44,18 @@ export class PredictionService {
       kode_penghasilan_ibu:
         dto?.kodePenghasilanIbu ?? student.kodePenghasilanIbu ?? null,
       // Hanya 4 indikator sulingjar yang dipakai model ML final (lihat
-      // ews-ml-service/models/*_spec.json). Field sulingjar lain sudah
-      // dihapus dari School model karena tidak dipakai model manapun.
-      sulingjar: school
-        ? {
-            kesiapsiagaan_bencana: school.sulingjarKesiapsiagaanBencana,
-            kualitas_pembelajaran: school.sulingjarKualitasPembelajaran,
-            refleksi_guru: school.sulingjarRefleksiGuru,
-            iklim_kesetaraan_gender: school.sulingjarIklimKesetaraanGender,
-          }
-        : {},
+      // ews-ml-service/models/*_spec.json). Override dari request (simulasi/batch)
+      // diprioritaskan, lalu fallback ke data mutu sekolah yang tersimpan.
+      sulingjar: {
+        kesiapsiagaan_bencana:
+          dto?.sulingjarD18 ?? school?.sulingjarKesiapsiagaanBencana ?? null,
+        kualitas_pembelajaran:
+          dto?.sulingjarD1 ?? school?.sulingjarKualitasPembelajaran ?? null,
+        refleksi_guru:
+          dto?.sulingjarD2 ?? school?.sulingjarRefleksiGuru ?? null,
+        iklim_kesetaraan_gender:
+          dto?.sulingjarD6 ?? school?.sulingjarIklimKesetaraanGender ?? null,
+      },
     };
   }
 

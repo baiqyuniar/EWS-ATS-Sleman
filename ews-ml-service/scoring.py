@@ -42,10 +42,10 @@ FEATURE_LABELS: Dict[str, str] = {
     # nama fitur booster, bukan nama ramah di API. Hanya 4 indikator sulingjar
     # berikut yang benar-benar dipakai model final (aspd_num + tanpa_aspd
     # gabungan) — lihat platform_export/models/*_spec.json di repo ewsDropOut.
-    "sulingjar_D.18": "Mutu sekolah: kesiapsiagaan bencana",
+    "sulingjar_D.18": "Mutu sekolah: iklim keamanan satuan pendidikan",
     "sulingjar_D.1": "Mutu sekolah: kualitas pembelajaran",
-    "sulingjar_D.2": "Mutu sekolah: refleksi & perbaikan pembelajaran guru",
-    "sulingjar_D.6": "Mutu sekolah: iklim kesetaraan gender",
+    "sulingjar_D.2": "Mutu sekolah: iklim kebinekaan",
+    "sulingjar_D.6": "Mutu sekolah: iklim inklusivitas",
 }
 
 

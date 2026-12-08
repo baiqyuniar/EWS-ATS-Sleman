@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Upload, Download, CheckCircle2, XCircle } from "lucide-react";
+import { Upload, Download, CheckCircle2, XCircle, Info } from "lucide-react";
 import * as XLSX from "xlsx";
 
 import DashboardLayout from "../../layouts/DashboardLayout";
@@ -18,9 +18,56 @@ const TEMPLATE_COLUMNS = [
   "kodePendidikanIbu",
   "kodePenghasilanAyah",
   "kodePenghasilanIbu",
+  "sulingjarD18",
+  "sulingjarD1",
+  "sulingjarD2",
+  "sulingjarD6",
 ] as const;
 
+const TEMPLATE_COLUMN_SET = new Set<string>(TEMPLATE_COLUMNS);
 const TEMPLATE_HEADER = TEMPLATE_COLUMNS.join(",");
+
+const KODE_PENDIDIKAN_REF: [number, string][] = [
+  [0, "PAUD / Tidak sekolah"],
+  [1, "Putus SD"],
+  [2, "SD / sederajat"],
+  [3, "SMP / sederajat"],
+  [4, "SMA / sederajat / Lainnya"],
+  [5, "D1 / D2 / D3"],
+  [6, "D4 / S1"],
+  [7, "S2 / Sp-1"],
+  [8, "S3"],
+];
+
+const KODE_PENGHASILAN_REF: [number, string][] = [
+  [0, "Tidak berpenghasilan"],
+  [1, "< Rp500.000"],
+  [2, "Rp500.000 – Rp999.999"],
+  [3, "Rp1.000.000 – Rp1.999.999"],
+  [4, "Rp2.000.000 – Rp4.999.999"],
+  [5, "Rp5.000.000 – Rp20.000.000"],
+  [6, "> Rp20.000.000"],
+];
+
+const KODE_SULINGJAR_REF: [number, string][] = [
+  [1, "Kurang"],
+  [2, "Sedang"],
+  [3, "Baik"],
+];
+
+const KOLOM_TEMPLATE_REF: [string, string, string][] = [
+  ["nisn", "Wajib (teks)", "Nomor Induk Siswa Nasional (format teks agar angka 0 di depan tidak hilang)"],
+  ["num", "Opsional (0–100)", "Skor Numerasi ASPD (kosongkan untuk memakai data siswa tersimpan)"],
+  ["kodePendidikanAyah", "Opsional (0–8)", "Kode Pendidikan Ayah — lihat tabel Kode Pendidikan di bawah"],
+  ["kodePendidikanIbu", "Opsional (0–8)", "Kode Pendidikan Ibu — lihat tabel Kode Pendidikan di bawah"],
+  ["kodePenghasilanAyah", "Opsional (0–6)", "Kode Penghasilan Ayah — lihat tabel Kode Penghasilan di bawah"],
+  ["kodePenghasilanIbu", "Opsional (0–6)", "Kode Penghasilan Ibu — lihat tabel Kode Penghasilan di bawah"],
+  ["sulingjarD18", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Iklim Keamanan Satuan Pendidikan"],
+  ["sulingjarD1", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Kualitas Pembelajaran"],
+  ["sulingjarD2", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Iklim Kebinekaan"],
+  ["sulingjarD6", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Iklim Inklusivitas"],
+];
+
 function parseExcelRows(data: ArrayBuffer): BulkPredictionRow[] {
   const workbook = XLSX.read(data, { type: "array" });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -31,13 +78,14 @@ function parseExcelRows(data: ArrayBuffer): BulkPredictionRow[] {
   const headers: string[] = raw[0].map((h: unknown) => String(h ?? "").trim());
   return raw
     .slice(1)
-    .filter((line: unknown[]) => line.some((cell) => cell !== null && cell !== ""))
+    .filter((line: unknown[]) => line.some((cell) => cell !== null && String(cell).trim() !== ""))
     .map((line: unknown[]) => {
       const values = line;
       const row: Record<string, string | number> = {};
       headers.forEach((h: string, i: number) => {
+        if (!TEMPLATE_COLUMN_SET.has(h)) return;
         const cell = values[i];
-        if (cell === null || cell === undefined || cell === "") return;
+        if (cell === null || cell === undefined || String(cell).trim() === "") return;
         // nisn tetap string (bisa berawalan angka 0) — kolom lain numerik.
         row[h] = h === "nisn" ? String(cell).trim() : Number(cell);
       });
@@ -52,6 +100,8 @@ export default function UploadPredictionPage() {
   const [rows, setRows] = useState<BulkPredictionRow[]>([]);
   const [datasetBatch, setDatasetBatch] = useState(`BATCH-${new Date().toISOString().slice(0, 10)}`);
   const [parseError, setParseError] = useState("");
+  const [showKodeLegend, setShowKodeLegend] = useState(false);
+  const [showSulingjarLegend, setShowSulingjarLegend] = useState(false);
 
   const mutation = useMutation<BulkPredictionResponse, unknown, void>({
     mutationFn: () => bulkUploadPredictions(datasetBatch, rows),
@@ -83,11 +133,54 @@ export default function UploadPredictionPage() {
   const downloadTemplate = () => {
     // NISN contoh sengaja berupa string (bukan number) supaya SheetJS menyimpannya
     // sebagai sel teks — angka nol di depan NISN tidak hilang saat dibuka di Excel.
-    const exampleRow: (string | number)[] = ["0012345678", 75, 4, 4, 2, 2];
-    const sheet = XLSX.utils.aoa_to_sheet([[...TEMPLATE_COLUMNS], exampleRow]);
-    sheet["!cols"] = TEMPLATE_COLUMNS.map((c) => ({ wch: Math.max(c.length + 2, 12) }));
+    const exampleRow: (string | number)[] = ["0012345678", 75, 4, 4, 2, 2, 3, 3, 2, 3];
+    const templateSheet = XLSX.utils.aoa_to_sheet([[...TEMPLATE_COLUMNS], exampleRow]);
+    templateSheet["!cols"] = TEMPLATE_COLUMNS.map((c) => ({ wch: Math.max(c.length + 2, 14) }));
+
+    // Sheet kedua: Referensi Kode Pendidikan, Penghasilan, dan Skala Sulingjar
+    // (ditempatkan di sheet terpisah agar sheet pertama tetap bersih saat di-upload ulang).
+    const refRows: (string | number)[][] = [
+      ["REFERENSI PENGISIAN TEMPLATE PREDIKSI BATCH"],
+      ["Catatan: Isi data siswa hanya pada sheet 'Template'. Kolom selain 'nisn' bersifat opsional (jika dikosongkan, sistem otomatis memakai data siswa/sekolah tersimpan)."],
+      [],
+      ["1. KETERANGAN KOLOM TEMPLATE"],
+      ["Nama Kolom", "Sifat / Rentang", "Keterangan"],
+      ...KOLOM_TEMPLATE_REF,
+      [],
+      ["2. KODE PENDIDIKAN ORANG TUA (0–8)"],
+      ["Kode", "Keterangan"],
+      ...KODE_PENDIDIKAN_REF,
+      [
+        "Sumber",
+        "Menu Master Data -> Pendidikan Orang Tua. Jika daftar di sana pernah diubah, angka mengikuti data terbaru.",
+      ],
+      [],
+      ["3. KODE PENGHASILAN ORANG TUA (0–6)"],
+      ["Kode", "Keterangan"],
+      ...KODE_PENGHASILAN_REF,
+      [
+        "Sumber",
+        "Menu Master Data -> Penghasilan Orang Tua. Jika daftar di sana pernah diubah, angka mengikuti data terbaru.",
+      ],
+      [],
+      ["4. SKALA MUTU SEKOLAH / SULINGJAR (0–3)"],
+      ["Kode", "Kategori"],
+      ...KODE_SULINGJAR_REF,
+      [
+        "Keterangan",
+        "Mengikuti kategori Rapor Pendidikan Kemendikbud (Asesmen Nasional), semakin tinggi angka semakin baik.",
+      ],
+      [
+        "Catatan",
+        "Skor resmi Rapor Pendidikan berbentuk desimal 1,00–3,00; di sistem ini disederhanakan menjadi bilangan bulat 0–3 untuk kebutuhan model ML. Jika data sekolah untuk indikator ini belum ada atau tidak ingin di-override, biarkan kolom kosong (bukan otomatis terisi 0).",
+      ],
+    ];
+    const refSheet = XLSX.utils.aoa_to_sheet(refRows);
+    refSheet["!cols"] = [{ wch: 24 }, { wch: 22 }, { wch: 76 }];
+
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, sheet, "Template");
+    XLSX.utils.book_append_sheet(workbook, templateSheet, "Template");
+    XLSX.utils.book_append_sheet(workbook, refSheet, "Referensi Kode");
     XLSX.writeFile(workbook, "template-prediksi-batch.xlsx");
   };
 
@@ -114,10 +207,96 @@ return (
             </div>
           </div>
           <p className="px-0 pb-1 text-xs text-slate-400">
-            Keterangan nilai <code className="font-mono">kodePendidikanAyah/Ibu</code> (0-8) dan{" "}
-            <code className="font-mono">kodePenghasilanAyah/Ibu</code> (0-6) sama dengan yang
-            dipakai di halaman Simulasi Prediksi &amp; Master Data Pendidikan/Penghasilan Orang Tua.
+            Template Excel sudah menyertakan sheet <code className="font-mono">Referensi Kode</code>{" "}
+            untuk <code className="font-mono">kodePendidikanAyah/Ibu</code> (0–8),{" "}
+            <code className="font-mono">kodePenghasilanAyah/Ibu</code> (0–6), dan parameter Sulingjar{" "}
+            <code className="font-mono">sulingjarD18/D1/D2/D6</code> (0–3).
           </p>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setShowKodeLegend((v) => !v)}
+                className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-600"
+              >
+                <Info size={14} className="text-blue-500" />
+                {showKodeLegend ? "Sembunyikan" : "Lihat"} keterangan kode pendidikan &amp; penghasilan
+              </button>
+              {showKodeLegend && (
+                <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600">
+                  <div>
+                    <p className="font-semibold text-slate-700 mb-1.5">Kode Pendidikan (0-8)</p>
+                    <ul className="space-y-0.5">
+                      {KODE_PENDIDIKAN_REF.map(([kode, label]) => (
+                        <li key={kode}>
+                          {kode} = {label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-700 mb-1.5">Kode Penghasilan (0-6)</p>
+                    <ul className="space-y-0.5">
+                      {KODE_PENGHASILAN_REF.map(([kode, label]) => (
+                        <li key={kode}>
+                          {kode} = {label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="sm:col-span-2 text-slate-400">
+                    Sumber: menu Master Data &rarr; Pendidikan Orang Tua / Penghasilan Orang Tua.
+                    Kalau daftar di sana pernah diubah, angka di atas mengikuti data terbaru —
+                    cek menu Master Data untuk kepastian.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setShowSulingjarLegend((v) => !v)}
+                className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-600"
+              >
+                <Info size={14} className="text-blue-500" />
+                {showSulingjarLegend ? "Sembunyikan" : "Lihat"} keterangan parameter &amp; skala sulingjar (0–3)
+              </button>
+              {showSulingjarLegend && (
+                <div className="px-4 pb-4 text-xs text-slate-600 space-y-2">
+                  <div>
+                    <p className="font-semibold text-slate-700 mb-1">Kolom Sulingjar di Template:</p>
+                    <ul className="space-y-0.5 pl-1">
+                      <li><code className="font-mono">sulingjarD18</code> = Iklim Keamanan Satuan Pendidikan</li>
+                      <li><code className="font-mono">sulingjarD1</code> = Kualitas Pembelajaran</li>
+                      <li><code className="font-mono">sulingjarD2</code> = Iklim Kebinekaan</li>
+                      <li><code className="font-mono">sulingjarD6</code> = Iklim Inklusivitas</li>
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="mb-1">
+                      Mengikuti kategori Rapor Pendidikan Kemendikbud (Asesmen Nasional),
+                      semakin tinggi angka semakin baik:
+                    </p>
+                    <ul className="space-y-0.5 pl-1">
+                      {KODE_SULINGJAR_REF.map(([kode, label]) => (
+                        <li key={kode}>
+                          <span className="font-semibold">{kode}</span> = {label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="text-slate-400">
+                    Skor resmi Rapor Pendidikan berbentuk desimal 1,00–3,00; di sistem ini
+                    disederhanakan menjadi bilangan bulat 0–3 untuk kebutuhan model ML.
+                    Kalau data sekolah untuk indikator ini belum ada, biarkan kolom kosong
+                    (bukan otomatis terisi 0).
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
           <div>

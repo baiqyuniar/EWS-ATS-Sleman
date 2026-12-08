@@ -293,7 +293,7 @@ export default function SimulasiPredictionPage() {
 
     <div>
       <label className="text-xs font-medium text-slate-600 mb-1 block">
-        Kesiapsiagaan Bencana (0–3)
+        Iklim Keamanan Satuan Pendidikan (0–3)
       </label>
 
       <input
@@ -337,7 +337,7 @@ export default function SimulasiPredictionPage() {
 
         <div>
           <label className="text-xs font-medium text-slate-600 mb-1 block">
-            Refleksi Guru (0–3)
+            Iklim Kebinekaan (0–3)
           </label>
 
           <input
@@ -359,7 +359,7 @@ export default function SimulasiPredictionPage() {
 
         <div>
           <label className="text-xs font-medium text-slate-600 mb-1 block">
-            Iklim Kesetaraan Gender (0–3)
+            Iklim Inklusivitas (0–3)
           </label>
 
           <input
