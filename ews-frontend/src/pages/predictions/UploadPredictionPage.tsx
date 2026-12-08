@@ -13,7 +13,7 @@ import { useToast } from "../../context/ToastContext";
 
 const TEMPLATE_COLUMNS = [
   "nisn",
-  "num",
+  "numerasi",
   "kodePendidikanAyah",
   "kodePendidikanIbu",
   "kodePenghasilanAyah",
@@ -26,7 +26,7 @@ const TEMPLATE_COLUMNS = [
 
 const HEADER_TO_FIELD: Record<string, keyof BulkPredictionRow> = {
   nisn: "nisn",
-  num: "num",
+  numerasi: "num",
   kodependidikanayah: "kodePendidikanAyah",
   kodependidikanibu: "kodePendidikanIbu",
   kodepenghasilanayah: "kodePenghasilanAyah",
@@ -36,6 +36,7 @@ const HEADER_TO_FIELD: Record<string, keyof BulkPredictionRow> = {
   "iklim kebinekaan": "sulingjarD2",
   "iklim inklusivitas": "sulingjarD6",
   // Kompatibilitas mundur jika ada file template lama
+  num: "num",
   sulingjard18: "sulingjarD18",
   sulingjard1: "sulingjarD1",
   sulingjard2: "sulingjarD2",
@@ -74,7 +75,7 @@ const KODE_SULINGJAR_REF: [number, string][] = [
 
 const KOLOM_TEMPLATE_REF: [string, string, string][] = [
   ["nisn", "Wajib (teks)", "Nomor Induk Siswa Nasional (format teks agar angka 0 di depan tidak hilang)"],
-  ["num", "Opsional (0–100)", "Skor Numerasi ASPD (kosongkan untuk memakai data siswa tersimpan)"],
+  ["numerasi", "Opsional (0–100)", "Nilai numerasi yang didapat dari nilai matematika / nilai tryout numerasi (kosongkan untuk memakai data siswa tersimpan)"],
   ["kodePendidikanAyah", "Opsional (0–8)", "Kode Pendidikan Ayah — lihat tabel Kode Pendidikan di bawah"],
   ["kodePendidikanIbu", "Opsional (0–8)", "Kode Pendidikan Ibu — lihat tabel Kode Pendidikan di bawah"],
   ["kodePenghasilanAyah", "Opsional (0–6)", "Kode Penghasilan Ayah — lihat tabel Kode Penghasilan di bawah"],
