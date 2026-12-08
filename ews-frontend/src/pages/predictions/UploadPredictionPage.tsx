@@ -18,14 +18,31 @@ const TEMPLATE_COLUMNS = [
   "kodePendidikanIbu",
   "kodePenghasilanAyah",
   "kodePenghasilanIbu",
-  "sulingjarD18",
-  "sulingjarD1",
-  "sulingjarD2",
-  "sulingjarD6",
+  "Iklim Keamanan Satuan Pendidikan",
+  "Kualitas Pembelajaran",
+  "Iklim Kebinekaan",
+  "Iklim Inklusivitas",
 ] as const;
 
-const TEMPLATE_COLUMN_SET = new Set<string>(TEMPLATE_COLUMNS);
-const TEMPLATE_HEADER = TEMPLATE_COLUMNS.join(",");
+const HEADER_TO_FIELD: Record<string, keyof BulkPredictionRow> = {
+  nisn: "nisn",
+  num: "num",
+  kodependidikanayah: "kodePendidikanAyah",
+  kodependidikanibu: "kodePendidikanIbu",
+  kodepenghasilanayah: "kodePenghasilanAyah",
+  kodepenghasilanibu: "kodePenghasilanIbu",
+  "iklim keamanan satuan pendidikan": "sulingjarD18",
+  "kualitas pembelajaran": "sulingjarD1",
+  "iklim kebinekaan": "sulingjarD2",
+  "iklim inklusivitas": "sulingjarD6",
+  // Kompatibilitas mundur jika ada file template lama
+  sulingjard18: "sulingjarD18",
+  sulingjard1: "sulingjarD1",
+  sulingjard2: "sulingjarD2",
+  sulingjard6: "sulingjarD6",
+};
+
+const TEMPLATE_HEADER = TEMPLATE_COLUMNS.join(", ");
 
 const KODE_PENDIDIKAN_REF: [number, string][] = [
   [0, "PAUD / Tidak sekolah"],
@@ -62,10 +79,10 @@ const KOLOM_TEMPLATE_REF: [string, string, string][] = [
   ["kodePendidikanIbu", "Opsional (0–8)", "Kode Pendidikan Ibu — lihat tabel Kode Pendidikan di bawah"],
   ["kodePenghasilanAyah", "Opsional (0–6)", "Kode Penghasilan Ayah — lihat tabel Kode Penghasilan di bawah"],
   ["kodePenghasilanIbu", "Opsional (0–6)", "Kode Penghasilan Ibu — lihat tabel Kode Penghasilan di bawah"],
-  ["sulingjarD18", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Iklim Keamanan Satuan Pendidikan"],
-  ["sulingjarD1", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Kualitas Pembelajaran"],
-  ["sulingjarD2", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Iklim Kebinekaan"],
-  ["sulingjarD6", "Opsional (0–3)", "Mutu Sekolah (Sulingjar): Iklim Inklusivitas"],
+  ["Iklim Keamanan Satuan Pendidikan", "Opsional (0–3)", "Mutu Sekolah (Sulingjar) — lihat tabel Skala Sulingjar di bawah"],
+  ["Kualitas Pembelajaran", "Opsional (0–3)", "Mutu Sekolah (Sulingjar) — lihat tabel Skala Sulingjar di bawah"],
+  ["Iklim Kebinekaan", "Opsional (0–3)", "Mutu Sekolah (Sulingjar) — lihat tabel Skala Sulingjar di bawah"],
+  ["Iklim Inklusivitas", "Opsional (0–3)", "Mutu Sekolah (Sulingjar) — lihat tabel Skala Sulingjar di bawah"],
 ];
 
 function parseExcelRows(data: ArrayBuffer): BulkPredictionRow[] {
@@ -75,7 +92,7 @@ function parseExcelRows(data: ArrayBuffer): BulkPredictionRow[] {
   const raw: unknown[][] = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: null });
   if (raw.length < 2) return [];
 
-  const headers: string[] = raw[0].map((h: unknown) => String(h ?? "").trim());
+  const headers: string[] = raw[0].map((h: unknown) => String(h ?? "").trim().toLowerCase());
   return raw
     .slice(1)
     .filter((line: unknown[]) => line.some((cell) => cell !== null && String(cell).trim() !== ""))
@@ -83,11 +100,12 @@ function parseExcelRows(data: ArrayBuffer): BulkPredictionRow[] {
       const values = line;
       const row: Record<string, string | number> = {};
       headers.forEach((h: string, i: number) => {
-        if (!TEMPLATE_COLUMN_SET.has(h)) return;
+        const field = HEADER_TO_FIELD[h];
+        if (!field) return;
         const cell = values[i];
         if (cell === null || cell === undefined || String(cell).trim() === "") return;
         // nisn tetap string (bisa berawalan angka 0) — kolom lain numerik.
-        row[h] = h === "nisn" ? String(cell).trim() : Number(cell);
+        row[field] = field === "nisn" ? String(cell).trim() : Number(cell);
       });
       return row as unknown as BulkPredictionRow;
     });
@@ -176,7 +194,7 @@ export default function UploadPredictionPage() {
       ],
     ];
     const refSheet = XLSX.utils.aoa_to_sheet(refRows);
-    refSheet["!cols"] = [{ wch: 24 }, { wch: 22 }, { wch: 76 }];
+    refSheet["!cols"] = [{ wch: 36 }, { wch: 22 }, { wch: 76 }];
 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, templateSheet, "Template");
@@ -209,8 +227,8 @@ return (
           <p className="px-0 pb-1 text-xs text-slate-400">
             Template Excel sudah menyertakan sheet <code className="font-mono">Referensi Kode</code>{" "}
             untuk <code className="font-mono">kodePendidikanAyah/Ibu</code> (0–8),{" "}
-            <code className="font-mono">kodePenghasilanAyah/Ibu</code> (0–6), dan parameter Sulingjar{" "}
-            <code className="font-mono">sulingjarD18/D1/D2/D6</code> (0–3).
+            <code className="font-mono">kodePenghasilanAyah/Ibu</code> (0–6), dan 4 parameter Sulingjar{" "}
+            (Iklim Keamanan Satuan Pendidikan, Kualitas Pembelajaran, Iklim Kebinekaan, Iklim Inklusivitas; skala 0–3).
           </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
@@ -268,10 +286,10 @@ return (
                   <div>
                     <p className="font-semibold text-slate-700 mb-1">Kolom Sulingjar di Template:</p>
                     <ul className="space-y-0.5 pl-1">
-                      <li><code className="font-mono">sulingjarD18</code> = Iklim Keamanan Satuan Pendidikan</li>
-                      <li><code className="font-mono">sulingjarD1</code> = Kualitas Pembelajaran</li>
-                      <li><code className="font-mono">sulingjarD2</code> = Iklim Kebinekaan</li>
-                      <li><code className="font-mono">sulingjarD6</code> = Iklim Inklusivitas</li>
+                      <li>Iklim Keamanan Satuan Pendidikan (0–3)</li>
+                      <li>Kualitas Pembelajaran (0–3)</li>
+                      <li>Iklim Kebinekaan (0–3)</li>
+                      <li>Iklim Inklusivitas (0–3)</li>
                     </ul>
                   </div>
                   <div>
