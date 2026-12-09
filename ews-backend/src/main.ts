@@ -55,7 +55,11 @@ async function bootstrap() {
   });
 
   const expressApp = app.getHttpAdapter().getInstance();
-  expressApp.set("trust proxy", 1);
+  const trustedProxies = (config.get<string>("TRUSTED_PROXY_IPS") || "192.168.90.142")
+    .split(",")
+    .map((ip) => ip.trim())
+    .filter(Boolean);
+  expressApp.set("trust proxy", ["loopback", ...trustedProxies]);
 
   // --- HTTP-01: paksa HTTPS jika diakses langsung tanpa HTTPS (hanya di production) ---
   // Catatan: Jika aplikasi di belakang reverse proxy (Nginx), Nginx biasanya sudah
