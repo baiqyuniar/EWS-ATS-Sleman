@@ -34,8 +34,9 @@ const KELAS_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
 const MASTER_STALE_TIME = 5 * 60_000;
 
 export default function StudentListPage() {
-  const { role } = useAuth();
-  const canWrite = role === "ADMIN" || role === "SEKOLAH";
+  const { role, user } = useAuth();
+  const isSchoolUser = role === "SEKOLAH";
+  const canWrite = role === "ADMIN" || isSchoolUser;
 
   const [selectedPrediction, setSelectedPrediction] =
     useState<{
@@ -47,6 +48,7 @@ export default function StudentListPage() {
     queryKey: ["master-school-options"],
     queryFn: () => schoolsApi.list({ limit: 1000 }),
     staleTime: MASTER_STALE_TIME,
+    enabled: !isSchoolUser,
   });
 
   const schoolOptions = (schoolData?.data ?? []).map((s) => ({
@@ -163,7 +165,12 @@ export default function StudentListPage() {
               ...q,
               excludeStatus: "PUTUS_SEKOLAH",
             }),
-          create: createStudent,
+          create: (payload) =>
+            createStudent(
+              isSchoolUser && user?.schoolId
+                ? { ...payload, schoolId: user.schoolId }
+                : payload,
+            ),
           update: updateStudent,
           remove: deleteStudent,
         }}
@@ -298,12 +305,16 @@ export default function StudentListPage() {
           options: KELAS_OPTIONS,
         },
 
-        {
-          name: "schoolId",
-          label: "Sekolah",
-          type: "select",
-          options: schoolOptions,
-        },
+        ...(!isSchoolUser
+          ? [
+              {
+                name: "schoolId",
+                label: "Sekolah",
+                type: "select" as const,
+                options: schoolOptions,
+              },
+            ]
+          : []),
 
         {
           name: "agamaId",

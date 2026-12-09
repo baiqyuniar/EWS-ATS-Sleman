@@ -293,6 +293,9 @@ export class StudentsService {
       };
     }
     delete (data as any).nik;
+    if (user.role === "SEKOLAH") {
+      delete (data as any).schoolId;
+    }
 
     const updated = await this.prisma.student.update({
       where: { id },
