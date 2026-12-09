@@ -7,6 +7,7 @@ export default function SchoolsPage() {
   return (
     <MasterCrudPage<School>
       queryKey="master-schools"
+      invalidateKeys={["master-school-options"]}
       api={schoolsApi}
       searchPlaceholder="Cari nama / NPSN sekolah..."
       itemLabel={(r) => r.nama}

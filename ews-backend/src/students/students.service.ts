@@ -125,27 +125,38 @@ export class StudentsService {
 
   async findAll(query: FindStudentsQueryDto, user: CurrentUserPayload) {
     const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const limit = Math.min(query.limit ?? 20, 100);
+    const trimmedSearch = query.search?.trim() || "";
+    const isDoQuery = query.status === "PUTUS_SEKOLAH";
+    const isNonDoQuery =
+      query.excludeStatus === "PUTUS_SEKOLAH" || query.status === "AKTIF";
+
     // NIK sekarang terenkripsi (ciphertext acak per baris) — tidak bisa dicari
     // dengan `contains` di database. Kalau teks pencarian persis 16 digit angka,
     // dianggap pencarian NIK exact-match lewat blind index (nikHash); selain itu
     // NIK dilewati dari pencarian (nama & NISN tetap bisa dicari sebagian/contains).
-    const searchIsExactNik = query.search ? /^\d{16}$/.test(query.search.trim()) : false;
-    const where: any = query.search
+    const searchIsExactNik = trimmedSearch ? /^\d{16}$/.test(trimmedSearch) : false;
+    const where: any = trimmedSearch
       ? {
-          OR: [
-            { nama: { contains: query.search, mode: "insensitive" as const } },
-            { nisn: { contains: query.search, mode: "insensitive" as const } },
-            {
-              atsProfile: {
-                namaSatuanPendidikan: {
-                  contains: query.search,
-                  mode: "insensitive" as const,
-                },
-              },
-            },
-            ...(searchIsExactNik ? [{ nikHash: blindIndex(query.search.trim()) }] : []),
-          ],
+          OR: searchIsExactNik
+            ? [{ nikHash: blindIndex(trimmedSearch) }, { nisn: trimmedSearch }]
+            : [
+                { nama: { contains: trimmedSearch, mode: "insensitive" as const } },
+                { nisn: { contains: trimmedSearch, mode: "insensitive" as const } },
+                // Hanya sertakan subquery student_ats_profiles ketika mencari data ATS/DO
+                ...(!isNonDoQuery
+                  ? [
+                      {
+                        atsProfile: {
+                          namaSatuanPendidikan: {
+                            contains: trimmedSearch,
+                            mode: "insensitive" as const,
+                          },
+                        },
+                      },
+                    ]
+                  : []),
+              ],
         }
       : {};
 
@@ -173,30 +184,45 @@ export class StudentsService {
       where.schoolId = user.schoolId;
     }
 
+    // Hindari memuat 12 relasi MASTER_INCLUDE di endpoint list (Prisma mengeksekusi
+    // 1 query terpisah per relasi include, sehingga memicu ~18 query ke pool per halaman).
+    // Seluruh ID master skalar (agamaId, pendidikanAyahId, dst.) tetap otomatis ikut di row Student.
+    const listInclude: Record<string, any> = {
+      school: { select: { id: true, nama: true, jenjang: true, npsn: true } },
+    };
+    if (!isNonDoQuery) {
+      listInclude.atsProfile = true;
+      listInclude.alasanDoRiskFactor = {
+        select: { id: true, kode: true, nama: true, kategori: true },
+      };
+      listInclude.referrals = {
+        where: { origin: "DO_STUDENT" },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        include: { opd: { select: { id: true, nama: true } } },
+      };
+    }
+    if (!isDoQuery) {
+      listInclude.predictions = {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          probabilitas: true,
+          riskCategory: true,
+          probDo: true,
+          risikoDoLabel: true,
+          alasanRisiko: true,
+          modelDipakai: true,
+          createdAt: true,
+        },
+      };
+    }
+
     const [data, total] = await Promise.all([
       this.prisma.student.findMany({
         where,
-        include: {
-          school: { select: { id: true, nama: true, jenjang: true, npsn: true } },
-          atsProfile: true,
-          alasanDoRiskFactor: {
-            select: { id: true, kode: true, nama: true, kategori: true },
-          },
-          referrals: {
-            where: { origin: "DO_STUDENT" },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-            include: { opd: { select: { id: true, nama: true } } },
-          },
-          // Hasil prediksi ML terbaru (jika ada) — dipakai FE untuk menampilkan
-          // persentase & kategori risiko langsung di kolom "Prediksi" tanpa
-          // request terpisah per baris.
-          predictions: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-          ...MASTER_INCLUDE,
-        },
+        include: listInclude,
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { nama: "asc" },
@@ -267,6 +293,9 @@ export class StudentsService {
       };
     }
     delete (data as any).nik;
+    if (user.role === "SEKOLAH") {
+      delete (data as any).schoolId;
+    }
 
     const updated = await this.prisma.student.update({
       where: { id },

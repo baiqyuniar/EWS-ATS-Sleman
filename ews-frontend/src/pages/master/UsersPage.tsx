@@ -19,7 +19,7 @@ export default function UsersPage() {
 
   const { data: schoolData } = useQuery({
     queryKey: ["master-school-options"],
-    queryFn: () => schoolsApi.list({ limit: 200 }),
+    queryFn: () => schoolsApi.list({ limit: 5000 }),
   });
   const { data: opdData } = useQuery({
     queryKey: ["master-opd-options"],
@@ -113,18 +113,24 @@ export default function UsersPage() {
           name: "schoolId",
           label: "Sekolah (untuk peran Sekolah)",
           type: "select",
+          searchable: true,
+          searchPlaceholder: "Cari nama sekolah...",
           options: schoolOptions,
         },
         {
           name: "opdId",
           label: "OPD (untuk peran OPD)",
           type: "select",
+          searchable: true,
+          searchPlaceholder: "Cari nama OPD...",
           options: opdOptions,
         },
         {
           name: "wilayahId",
           label: "Wilayah / Kapanewon (untuk peran Kapanewon)",
           type: "select",
+          searchable: true,
+          searchPlaceholder: "Cari kapanewon...",
           options: wilayahOptions,
         },
         {

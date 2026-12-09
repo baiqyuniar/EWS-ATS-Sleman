@@ -15,11 +15,13 @@ import { RiskBadge } from "../../components/ui/Badge";
 import { ErrorAlert } from "../../components/ui/Alert";
 import { apiErrorMessage } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 
 export default function SimulasiPredictionPage() {
   const { role } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [studentId, setStudentId] = useState<number | null>(null);
   const [overrides, setOverrides] = useState<
     Partial<SimulatePredictionPayload>
@@ -32,9 +34,9 @@ export default function SimulasiPredictionPage() {
   const [showSulingjarLegend, setShowSulingjarLegend] = useState(false);
 
   const { data: studentData, isFetching } = useQuery({
-    queryKey: ["students-search", search],
-    queryFn: () => getStudents({ search, limit: 8 }),
-    enabled: search.length > 1,
+    queryKey: ["students-search", debouncedSearch],
+    queryFn: () => getStudents({ search: debouncedSearch, limit: 8 }),
+    enabled: debouncedSearch.trim().length > 1 && !studentId,
   });
 
   const { data: actionable } = useQuery({
@@ -60,7 +62,6 @@ export default function SimulasiPredictionPage() {
         {/* FORM */}
         <div className="lg:col-span-3 space-y-6">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6">
-
             <div className="space-y-4">
               <div>
                 <label className="text-sm font-medium text-slate-700 mb-1.5 block">
@@ -99,10 +100,14 @@ export default function SimulasiPredictionPage() {
                         }}
                         className="w-full text-left px-4 py-2.5 hover:bg-slate-50 text-sm"
                       >
-                        <p className="font-medium text-slate-700 uppercase">{s.nama}</p>
+                        <p className="font-medium text-slate-700 uppercase">
+                          {s.nama}
+                        </p>
                         <p className="text-xs text-slate-400">
                           NISN {s.nisn} &middot;{" "}
-                          {s.school?.nama ? s.school.nama.toUpperCase() : "Belum ada sekolah"}
+                          {s.school?.nama
+                            ? s.school.nama.toUpperCase()
+                            : "Belum ada sekolah"}
                         </p>
                       </button>
                     ))}
@@ -123,111 +128,122 @@ export default function SimulasiPredictionPage() {
                 meng-override nilai tersebut untuk simulasi ini saja.
               </p>
 
-<div className="grid grid-cols-2 gap-4">
-  {/* Numerasi */}
-  <div>
-    <label className="text-xs font-medium text-slate-600 mb-1 block">
-      Numerasi (0-100)
-    </label>
-    <input
-      type="number"
-      min={0}
-      max={100}
-      value={overrides.num ?? ""}
-      onChange={(e) =>
-        setOverrides({
-          ...overrides,
-          num: e.target.value === "" ? undefined : Number(e.target.value),
-        })
-      }
-      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-    />
-  </div>
+              <div className="grid grid-cols-2 gap-4">
+                {/* Numerasi */}
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">
+                    Numerasi (0-100)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={overrides.num ?? ""}
+                    onChange={(e) =>
+                      setOverrides({
+                        ...overrides,
+                        num:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
 
-  {/* Pendidikan Ayah */}
-  <div>
-    <label className="text-xs font-medium text-slate-600 mb-1 block">
-      Kode Pendidikan Ayah (0-8)
-    </label>
-    <input
-      type="number"
-      min={0}
-      max={8}
-      value={overrides.kodePendidikanAyah ?? ""}
-      onChange={(e) =>
-        setOverrides({
-          ...overrides,
-          kodePendidikanAyah:
-            e.target.value === "" ? undefined : Number(e.target.value),
-        })
-      }
-      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-    />
-  </div>
+                {/* Pendidikan Ayah */}
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">
+                    Kode Pendidikan Ayah (0-8)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={8}
+                    value={overrides.kodePendidikanAyah ?? ""}
+                    onChange={(e) =>
+                      setOverrides({
+                        ...overrides,
+                        kodePendidikanAyah:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
 
-  {/* Pendidikan Ibu */}
-  <div>
-    <label className="text-xs font-medium text-slate-600 mb-1 block">
-      Kode Pendidikan Ibu (0-8)
-    </label>
-    <input
-      type="number"
-      min={0}
-      max={8}
-      value={overrides.kodePendidikanIbu ?? ""}
-      onChange={(e) =>
-        setOverrides({
-          ...overrides,
-          kodePendidikanIbu:
-            e.target.value === "" ? undefined : Number(e.target.value),
-        })
-      }
-      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-    />
-  </div>
+                {/* Pendidikan Ibu */}
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">
+                    Kode Pendidikan Ibu (0-8)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={8}
+                    value={overrides.kodePendidikanIbu ?? ""}
+                    onChange={(e) =>
+                      setOverrides({
+                        ...overrides,
+                        kodePendidikanIbu:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
 
-  {/* Penghasilan Ayah */}
-  <div>
-    <label className="text-xs font-medium text-slate-600 mb-1 block">
-      Kode Penghasilan Ayah (0-6)
-    </label>
-    <input
-      type="number"
-      min={0}
-      max={6}
-      value={overrides.kodePenghasilanAyah ?? ""}
-      onChange={(e) =>
-        setOverrides({
-          ...overrides,
-          kodePenghasilanAyah:
-            e.target.value === "" ? undefined : Number(e.target.value),
-        })
-      }
-      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-    />
-  </div>
+                {/* Penghasilan Ayah */}
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">
+                    Kode Penghasilan Ayah (0-6)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={6}
+                    value={overrides.kodePenghasilanAyah ?? ""}
+                    onChange={(e) =>
+                      setOverrides({
+                        ...overrides,
+                        kodePenghasilanAyah:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
 
-  {/* Penghasilan Ibu */}
-  <div>
-    <label className="text-xs font-medium text-slate-600 mb-1 block">
-      Kode Penghasilan Ibu (0-6)
-    </label>
-    <input
-      type="number"
-      min={0}
-      max={6}
-      value={overrides.kodePenghasilanIbu ?? ""}
-      onChange={(e) =>
-        setOverrides({
-          ...overrides,
-          kodePenghasilanIbu:
-            e.target.value === "" ? undefined : Number(e.target.value),
-        })
-      }
-      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-    />
-  </div>
-</div>
+                {/* Penghasilan Ibu */}
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">
+                    Kode Penghasilan Ibu (0-6)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={6}
+                    value={overrides.kodePenghasilanIbu ?? ""}
+                    onChange={(e) =>
+                      setOverrides({
+                        ...overrides,
+                        kodePenghasilanIbu:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+              </div>
 
               {/* Keterangan skala kode pendidikan & penghasilan — nilai persis sama
                   dengan kodeOrdinal di menu Master Data > Pendidikan/Penghasilan
@@ -239,12 +255,15 @@ export default function SimulasiPredictionPage() {
                   className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-600"
                 >
                   <Info size={14} className="text-blue-500" />
-                  {showKodeLegend ? "Sembunyikan" : "Lihat"} keterangan kode pendidikan &amp; penghasilan
+                  {showKodeLegend ? "Sembunyikan" : "Lihat"} keterangan kode
+                  pendidikan &amp; penghasilan
                 </button>
                 {showKodeLegend && (
                   <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600">
                     <div>
-                      <p className="font-semibold text-slate-700 mb-1.5">Kode Pendidikan (0-8)</p>
+                      <p className="font-semibold text-slate-700 mb-1.5">
+                        Kode Pendidikan (0-8)
+                      </p>
                       <ul className="space-y-0.5">
                         <li>0 = PAUD / Tidak sekolah</li>
                         <li>1 = Putus SD</li>
@@ -258,7 +277,9 @@ export default function SimulasiPredictionPage() {
                       </ul>
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-700 mb-1.5">Kode Penghasilan (0-6)</p>
+                      <p className="font-semibold text-slate-700 mb-1.5">
+                        Kode Penghasilan (0-6)
+                      </p>
                       <ul className="space-y-0.5">
                         <li>0 = Tidak berpenghasilan</li>
                         <li>1 = &lt; Rp500.000</li>
@@ -270,146 +291,154 @@ export default function SimulasiPredictionPage() {
                       </ul>
                     </div>
                     <p className="sm:col-span-2 text-slate-400">
-                      Sumber: menu Master Data &rarr; Pendidikan Orang Tua / Penghasilan Orang Tua.
-                      Kalau daftar di sana pernah diubah, angka di atas mengikuti data terbaru —
-                      cek menu Master Data untuk kepastian.
+                      Sumber: menu Master Data &rarr; Pendidikan Orang Tua /
+                      Penghasilan Orang Tua. Kalau daftar di sana pernah diubah,
+                      angka di atas mengikuti data terbaru — cek menu Master
+                      Data untuk kepastian.
                     </p>
                   </div>
                 )}
               </div>
               {/* ===================================================== */}
-{/* ===================================================== */}
-{/* MUTU SEKOLAH (SULINGJAR) */}
-{/* ===================================================== */}
+              {/* ===================================================== */}
+              {/* MUTU SEKOLAH (SULINGJAR) */}
+              {/* ===================================================== */}
 
-<div className="mt-6">
-  <h3 className="text-sm font-semibold text-slate-700 mb-4">
-    Mutu Sekolah (Sulingjar)
-  </h3>
+              <div className="mt-6">
+                <h3 className="text-sm font-semibold text-slate-700 mb-4">
+                  Mutu Sekolah (Rapor Pendidikan)
+                </h3>
 
-  <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-medium text-slate-600 mb-1 block">
+                      Iklim Keamanan Satuan Pendidikan (0–3)
+                    </label>
 
-    <div>
-      <label className="text-xs font-medium text-slate-600 mb-1 block">
-        Kesiapsiagaan Bencana (0–3)
-      </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3}
+                      onChange={(e) =>
+                        setOverrides({
+                          ...overrides,
+                          sulingjarD18:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
 
-      <input
-        type="number"
-        min={0}
-        max={3}
-        onChange={(e) =>
-          setOverrides({
-            ...overrides,
-            sulingjarD18:
-              e.target.value === ""
-                ? undefined
-                : Number(e.target.value),
-          })
-        }
-        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-      />
-    </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600 mb-1 block">
+                      Kualitas Pembelajaran (0–3)
+                    </label>
 
-        <div>
-          <label className="text-xs font-medium text-slate-600 mb-1 block">
-            Kualitas Pembelajaran (0–3)
-          </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3}
+                      onChange={(e) =>
+                        setOverrides({
+                          ...overrides,
+                          sulingjarD1:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
 
-          <input
-            type="number"
-            min={0}
-            max={3}
-            onChange={(e) =>
-              setOverrides({
-                ...overrides,
-                sulingjarD1:
-                  e.target.value === ""
-                    ? undefined
-                    : Number(e.target.value),
-              })
-            }
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-          />
-        </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600 mb-1 block">
+                      Iklim Kebinekaan (0–3)
+                    </label>
 
-        <div>
-          <label className="text-xs font-medium text-slate-600 mb-1 block">
-            Refleksi Guru (0–3)
-          </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3}
+                      onChange={(e) =>
+                        setOverrides({
+                          ...overrides,
+                          sulingjarD2:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
 
-          <input
-            type="number"
-            min={0}
-            max={3}
-            onChange={(e) =>
-              setOverrides({
-                ...overrides,
-                sulingjarD2:
-                  e.target.value === ""
-                    ? undefined
-                    : Number(e.target.value),
-              })
-            }
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-          />
-        </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600 mb-1 block">
+                      Iklim Inklusivitas (0–3)
+                    </label>
 
-        <div>
-          <label className="text-xs font-medium text-slate-600 mb-1 block">
-            Iklim Kesetaraan Gender (0–3)
-          </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3}
+                      onChange={(e) =>
+                        setOverrides({
+                          ...overrides,
+                          sulingjarD6:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+                </div>
 
-          <input
-            type="number"
-            min={0}
-            max={3}
-            onChange={(e) =>
-              setOverrides({
-                ...overrides,
-                sulingjarD6:
-                  e.target.value === ""
-                    ? undefined
-                    : Number(e.target.value),
-              })
-            }
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-          />
-        </div>
-      </div>
-
-      {/* Keterangan skala sulingjar — mengikuti kategori umum Asesmen Nasional/
+                {/* Keterangan skala sulingjar — mengikuti kategori umum Asesmen Nasional/
           Rapor Pendidikan Kemendikbud (skor resmi 1,00–3,00: Kurang/Sedang/Baik). */}
-      <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50">
-        <button
-          type="button"
-          onClick={() => setShowSulingjarLegend((v) => !v)}
-          className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-600"
-        >
-          <Info size={14} className="text-blue-500" />
-          {showSulingjarLegend ? "Sembunyikan" : "Lihat"} keterangan skala 0–3
-        </button>
-        {showSulingjarLegend && (
-          <div className="px-4 pb-4 text-xs text-slate-600 space-y-1">
-            <p>
-              Mengikuti kategori Rapor Pendidikan Kemendikbud (Asesmen Nasional),
-              semakin tinggi angka semakin baik:
-            </p>
-            <ul className="space-y-0.5 pl-1">
-              <li><span className="font-semibold">1</span> = Kurang</li>
-              <li><span className="font-semibold">2</span> = Sedang</li>
-              <li><span className="font-semibold">3</span> = Baik</li>
-            </ul>
-            <p className="text-slate-400">
-              Skor resmi Rapor Pendidikan berbentuk desimal 1,00–3,00; di sistem ini
-              disederhanakan menjadi bilangan bulat 0–3 untuk kebutuhan model ML.
-              Kalau data sekolah untuk indikator ini belum ada, kolom akan kosong
-              (bukan otomatis terisi 0).
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
+                <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => setShowSulingjarLegend((v) => !v)}
+                    className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-600"
+                  >
+                    <Info size={14} className="text-blue-500" />
+                    {showSulingjarLegend ? "Sembunyikan" : "Lihat"} keterangan
+                    skala 0–3
+                  </button>
+                  {showSulingjarLegend && (
+                    <div className="px-4 pb-4 text-xs text-slate-600 space-y-1">
+                      <p>
+                        Mengikuti kategori Rapor Pendidikan Kemendikbud (Asesmen
+                        Nasional), semakin tinggi angka semakin baik:
+                      </p>
+                      <ul className="space-y-0.5 pl-1">
+                        <li>
+                          <span className="font-semibold">1</span> = Kurang
+                        </li>
+                        <li>
+                          <span className="font-semibold">2</span> = Sedang
+                        </li>
+                        <li>
+                          <span className="font-semibold">3</span> = Baik
+                        </li>
+                      </ul>
+                      <p className="text-slate-400">
+                        Skor resmi Rapor Pendidikan berbentuk desimal 1,00–3,00;
+                        di sistem ini disederhanakan menjadi bilangan bulat 0–3
+                        untuk kebutuhan model ML. Kalau data sekolah untuk
+                        indikator ini belum ada, kolom akan kosong (bukan
+                        otomatis terisi 0).
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
 
               <ErrorAlert
                 message={
@@ -510,7 +539,9 @@ export default function SimulasiPredictionPage() {
                       {p.student?.nama}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {p.student?.school?.nama ? p.student.school.nama.toUpperCase() : "-"}
+                      {p.student?.school?.nama
+                        ? p.student.school.nama.toUpperCase()
+                        : "-"}
                     </p>
                   </div>
                   <RiskBadge value={p.riskCategory} />

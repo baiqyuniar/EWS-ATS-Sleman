@@ -5,10 +5,18 @@
  * Hanya membaca `ENCRYPTION_KEY` dari `.env` untuk mengenkripsi `nik`, `nikAyah`,
  * `nikIbu` (AES-256-GCM) dan menghitung `nikHash` (HMAC-SHA256).
  *
- * Cara pakai di server:
+ * Opsi:
+ *   --replace-aktif    Hapus seluruh siswa berstatus AKTIF yang ada saat ini
+ *                      (beserta Prediksi ML & Case yang terikat ke siswa AKTIF tsb)
+ *                      di dalam 1 transaksi atomik sebelum memasukkan data baru.
+ *                      Siswa PUTUS_SEKOLAH (ATS/DO) tidak disentuh.
+ *   --report-dir <dir> Direktori output CSV daftar baris yang dilewati di level file.
+ *   --skip-null-nisn   Lewati baris tanpa NISN (hanya untuk DB lama yg belum migrasi).
+ *
+ * Cara pakai di server (ganti semua siswa aktif lama dengan data baru):
  *   cd ~/apps/EWS-ATS/ews-backend
- *   npm run generate:siswa-aktif-sql -- ~/data/students-aktif-excel.ndjson ~/data/import-siswa-aktif.sql --report-dir ~/data
- *   PGPASSWORD=PASSWORD psql -h 127.0.0.1 -U ews -d ews_ats -f ~/data/import-siswa-aktif.sql
+ *   npm run generate:siswa-aktif-sql -- ~/data/students-aktif-excel.ndjson ~/data/import-siswa-aktif.sql --replace-aktif --report-dir ~/data
+ *   PGPASSWORD='PASSWORD' psql -h 127.0.0.1 -U ews -d ews_ats -f ~/data/import-siswa-aktif.sql
  */
 import "dotenv/config";
 import * as fs from "fs";
@@ -20,6 +28,7 @@ const args = process.argv.slice(2);
 const reportIdx = args.indexOf("--report-dir");
 const reportDir = reportIdx !== -1 ? args[reportIdx + 1] : undefined;
 const skipNullNisn = args.includes("--skip-null-nisn");
+const replaceAktif = args.includes("--replace-aktif");
 const positional = args.filter(
   (a, idx) => !a.startsWith("--") && (reportIdx === -1 || idx !== reportIdx + 1),
 );
@@ -46,14 +55,53 @@ async function writeChunk(ws: fs.WriteStream, text: string): Promise<void> {
   }
 }
 
+const REPLACE_AKTIF_SQL = `
+-- =====================================================================
+-- HAPUS BERSIH SELURUH SISWA AKTIF LAMA (+ PREDIKSI & CASE TERKAIT)
+-- Siswa berstatus selain AKTIF (mis. PUTUS_SEKOLAH / ATS / DO) TIDAK disentuh.
+-- =====================================================================
+CREATE TEMP TABLE _old_aktif_students ON COMMIT DROP AS
+SELECT "id" FROM "students" WHERE "status" = 'AKTIF';
+
+CREATE TEMP TABLE _old_aktif_cases ON COMMIT DROP AS
+SELECT "id" FROM "cases" WHERE "studentId" IN (SELECT "id" FROM _old_aktif_students);
+
+CREATE TEMP TABLE _old_aktif_referrals ON COMMIT DROP AS
+SELECT "id" FROM "referrals"
+WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases)
+   OR "studentId" IN (SELECT "id" FROM _old_aktif_students);
+
+DELETE FROM "attachments"
+WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases)
+   OR "homeVisitId" IN (SELECT "id" FROM "home_visits" WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases))
+   OR "interventionId" IN (SELECT "id" FROM "interventions" WHERE "referralId" IN (SELECT "id" FROM _old_aktif_referrals));
+
+DELETE FROM "reviews" WHERE "referralId" IN (SELECT "id" FROM _old_aktif_referrals);
+DELETE FROM "interventions" WHERE "referralId" IN (SELECT "id" FROM _old_aktif_referrals);
+DELETE FROM "referrals" WHERE "id" IN (SELECT "id" FROM _old_aktif_referrals);
+DELETE FROM "home_visits" WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases);
+DELETE FROM "case_reports" WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases);
+DELETE FROM "monitorings" WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases);
+DELETE FROM "case_timeline" WHERE "caseId" IN (SELECT "id" FROM _old_aktif_cases);
+DELETE FROM "cases" WHERE "id" IN (SELECT "id" FROM _old_aktif_cases);
+DELETE FROM "predictions" WHERE "studentId" IN (SELECT "id" FROM _old_aktif_students);
+DELETE FROM "students" WHERE "id" IN (SELECT "id" FROM _old_aktif_students);
+`;
+
 async function main() {
   if (!inputFile || !outputSql) {
     throw new Error(
-      "Usage: generate-siswa-aktif-sql.ts <input.ndjson> <output.sql> [--report-dir <dir>] [--skip-null-nisn]",
+      "Usage: generate-siswa-aktif-sql.ts <input.ndjson> <output.sql> [--replace-aktif] [--report-dir <dir>] [--skip-null-nisn]",
     );
   }
 
   console.log(`Membaca: ${inputFile}`);
+  console.log(
+    replaceAktif
+      ? "Mode SQL: REPLACE AKTIF (hapus semua siswa AKTIF lama + prediksi/case terkait, lalu isi data baru)"
+      : "Mode SQL: APPEND (tambah siswa baru tanpa menghapus siswa AKTIF lama)",
+  );
+
   const rl = () =>
     readline.createInterface({
       input: fs.createReadStream(inputFile, "utf8"),
@@ -75,7 +123,7 @@ async function main() {
     ws,
     `\\set ON_ERROR_STOP on
 BEGIN;
-
+${replaceAktif ? REPLACE_AKTIF_SQL : ""}
 CREATE TEMP TABLE _stg_students (
   "nisn" TEXT,
   "nik" TEXT NOT NULL,
@@ -293,6 +341,7 @@ inserted AS (
   RETURNING 1
 )
 SELECT
+  ${replaceAktif ? "(SELECT COUNT(*) FROM _old_aktif_students)" : "0"} AS siswa_aktif_lama_dihapus,
   (SELECT COUNT(*) FROM _stg_students) AS kandidat_di_sql,
   (SELECT COUNT(*) FROM inserted) AS siswa_baru_ditambahkan,
   (SELECT COUNT(*) FROM "students" WHERE "status" = 'AKTIF') AS total_siswa_aktif_sekarang;

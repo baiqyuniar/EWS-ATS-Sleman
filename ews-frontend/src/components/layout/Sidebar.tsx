@@ -106,7 +106,7 @@ const menuGroups: MenuGroup[] = [
   {
     title: "PENCEGAHAN & PENANGANAN",
     menus: [
-      { name: "Daftar Kasus", icon: FolderKanban, path: "/cases" },
+      { name: "Pelaporan Kasus", icon: FolderKanban, path: "/cases" },
       { name: "Rujukan Masuk", icon: Bell, path: "/referrals", roles: ["OPD"] },
     ],
   },
@@ -150,14 +150,24 @@ const menuGroups: MenuGroup[] = [
   {
     title: "MASTERING DATA SISWA",
     menus: [
-      { name: "Agama", icon: BookHeart, path: "/master/agama", roles: ["ADMIN"] },
+      {
+        name: "Agama",
+        icon: BookHeart,
+        path: "/master/agama",
+        roles: ["ADMIN"],
+      },
       {
         name: "Kebutuhan Khusus",
         icon: HeartHandshake,
         path: "/master/kebutuhan-khusus",
         roles: ["ADMIN"],
       },
-      { name: "Jenis Tinggal", icon: Home, path: "/master/jenis-tinggal", roles: ["ADMIN"] },
+      {
+        name: "Jenis Tinggal",
+        icon: Home,
+        path: "/master/jenis-tinggal",
+        roles: ["ADMIN"],
+      },
       {
         name: "Alat Transportasi",
         icon: Bus,
@@ -198,7 +208,12 @@ const menuGroups: MenuGroup[] = [
   {
     title: "PENGATURAN",
     menus: [
-      { name: "Passkey Akun", icon: KeyRound, path: "/settings/passkey", roles: ["ADMIN"] },
+      {
+        name: "Passkey Akun",
+        icon: KeyRound,
+        path: "/settings/passkey",
+        roles: ["ADMIN"],
+      },
     ],
   },
 ];

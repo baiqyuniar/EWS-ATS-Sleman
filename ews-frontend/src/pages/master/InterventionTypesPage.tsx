@@ -104,6 +104,8 @@ export default function InterventionTypesPage() {
           name: "opdId",
           label: "OPD Penanggung Jawab",
           type: "select",
+          searchable: true,
+          searchPlaceholder: "Cari nama OPD...",
           options: opdOptions,
         },
 

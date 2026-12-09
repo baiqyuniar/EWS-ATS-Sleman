@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import { CurrentUserPayload } from "../auth/current-user.decorator";
 import { PredictionEngineService } from "./prediction-engine.service";
 import { MlClientService, MlFeatures } from "./ml-client.service";
@@ -44,16 +44,18 @@ export class PredictionService {
       kode_penghasilan_ibu:
         dto?.kodePenghasilanIbu ?? student.kodePenghasilanIbu ?? null,
       // Hanya 4 indikator sulingjar yang dipakai model ML final (lihat
-      // ews-ml-service/models/*_spec.json). Field sulingjar lain sudah
-      // dihapus dari School model karena tidak dipakai model manapun.
-      sulingjar: school
-        ? {
-            kesiapsiagaan_bencana: school.sulingjarKesiapsiagaanBencana,
-            kualitas_pembelajaran: school.sulingjarKualitasPembelajaran,
-            refleksi_guru: school.sulingjarRefleksiGuru,
-            iklim_kesetaraan_gender: school.sulingjarIklimKesetaraanGender,
-          }
-        : {},
+      // ews-ml-service/models/*_spec.json). Override dari request (simulasi/batch)
+      // diprioritaskan, lalu fallback ke data mutu sekolah yang tersimpan.
+      sulingjar: {
+        kesiapsiagaan_bencana:
+          dto?.sulingjarD18 ?? school?.sulingjarKesiapsiagaanBencana ?? null,
+        kualitas_pembelajaran:
+          dto?.sulingjarD1 ?? school?.sulingjarKualitasPembelajaran ?? null,
+        refleksi_guru:
+          dto?.sulingjarD2 ?? school?.sulingjarRefleksiGuru ?? null,
+        iklim_kesetaraan_gender:
+          dto?.sulingjarD6 ?? school?.sulingjarIklimKesetaraanGender ?? null,
+      },
     };
   }
 
@@ -319,23 +321,58 @@ export class PredictionService {
 
   // Latest prediction per student that is SEDANG/TINGGI and does not yet have a Case —
   // this is what a Sekolah dashboard would show as "perlu ditindaklanjuti".
+  // Dioptimasi dengan SQL DISTINCT ON + LIMIT 50 agar tidak memuat puluhan ribu baris ke memori.
   async findActionableRisks(user: CurrentUserPayload) {
-    const studentWhere = await this.studentWhereForUser(user);
-    const predictions = await this.prisma.prediction.findMany({
-      where: {
-        riskCategory: { in: ["SEDANG", "TINGGI"] },
-        student: studentWhere,
+    let scopeCondition = Prisma.sql`TRUE`;
+    if (user.role === UserRole.SEKOLAH) {
+      if (!user.schoolId) return [];
+      scopeCondition = Prisma.sql`s."schoolId" = ${user.schoolId}`;
+    } else if (user.role === UserRole.KAPANEWON) {
+      if (!user.wilayahId) return [];
+      const wilayah = await this.prisma.wilayah.findUnique({
+        where: { id: user.wilayahId },
+      });
+      if (!wilayah) return [];
+      scopeCondition = Prisma.sql`s."schoolId" IN (SELECT "id" FROM "schools" WHERE "kapanewon" = ${wilayah.kapanewon})`;
+    }
+
+    const topIds = await this.prisma.$queryRaw<{ id: number }[]>`
+      WITH latest AS (
+        SELECT DISTINCT ON (p."studentId")
+          p."id", p."studentId", p."probabilitas", p."riskCategory"
+        FROM "predictions" p
+        JOIN "students" s ON s."id" = p."studentId"
+        WHERE s."status" = 'AKTIF' AND ${scopeCondition}
+        ORDER BY p."studentId", p."createdAt" DESC
+      )
+      SELECT l."id"
+      FROM latest l
+      WHERE l."riskCategory" IN ('SEDANG', 'TINGGI')
+        AND NOT EXISTS (
+          SELECT 1 FROM "cases" c
+          WHERE c."studentId" = l."studentId"
+            AND c."status" NOT IN ('SELESAI_PENCEGAHAN', 'CLOSED_CASE')
+        )
+      ORDER BY l."probabilitas" DESC
+      LIMIT 50
+    `;
+    if (!topIds.length) return [];
+
+    return this.prisma.prediction.findMany({
+      where: { id: { in: topIds.map((r) => r.id) } },
+      orderBy: { probabilitas: "desc" },
+      include: {
+        student: {
+          select: {
+            id: true,
+            nama: true,
+            nisn: true,
+            kelas: true,
+            schoolId: true,
+            school: { select: { id: true, nama: true, npsn: true, kapanewon: true } },
+          },
+        },
       },
-      distinct: ["studentId"],
-      orderBy: [{ studentId: "asc" }, { createdAt: "desc" }],
-      include: { student: { include: { school: true, cases: true } } },
     });
-    return predictions.filter(
-      (p) =>
-        p.student.cases.length === 0 ||
-        p.student.cases.every((c) =>
-          ["SELESAI_PENCEGAHAN", "CLOSED_CASE"].includes(c.status),
-        ),
-    );
   }
 }

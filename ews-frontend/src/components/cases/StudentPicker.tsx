@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 
 import { getStudents } from "../../services/students.service";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import type { Student } from "../../types/api";
 
 interface Props {
@@ -13,12 +14,13 @@ interface Props {
 
 export default function StudentPicker({ value, onChange, initialSearch }: Props) {
   const [search, setSearch] = useState(initialSearch ?? "");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [open, setOpen] = useState(false);
 
   const { data, isFetching } = useQuery({
-    queryKey: ["students-search", search],
-    queryFn: () => getStudents({ search, limit: 8 }),
-    enabled: open && search.length > 1,
+    queryKey: ["students-search", debouncedSearch],
+    queryFn: () => getStudents({ search: debouncedSearch, limit: 8 }),
+    enabled: open && debouncedSearch.trim().length > 1,
   });
 
   return (

@@ -119,11 +119,24 @@ async function main() {
     );
   }
 
-  // 2. Muat master sekolah, faktor risiko, dan siswa existing
+  // 2. Muat master sekolah, faktor risiko, dan siswa yang relevan saja
+  // (hanya PUTUS_SEKOLAH atau yg cocok nikHash/nisn dengan Excel ATS — hindari load 130rb+ siswa aktif ke RAM)
+  const targetNikHashes = records.map((r) => blindIndex(r.nik));
+  const targetNisns = records
+    .map((r) => r.nisn)
+    .filter((n): n is string => Boolean(n));
+
   const [schools, riskFactors, initialStudents] = await Promise.all([
     prisma.school.findMany({ select: { id: true, npsn: true } }),
     prisma.riskFactor.findMany({ select: { id: true, kode: true } }),
     prisma.student.findMany({
+      where: {
+        OR: [
+          { status: StudentStatus.PUTUS_SEKOLAH },
+          { nikHash: { in: targetNikHashes } },
+          ...(targetNisns.length > 0 ? [{ nisn: { in: targetNisns } }] : []),
+        ],
+      },
       select: {
         id: true,
         nisn: true,

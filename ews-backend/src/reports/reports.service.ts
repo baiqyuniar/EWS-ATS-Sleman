@@ -29,7 +29,14 @@ export class ReportsService {
   // NPSN dikenal & bisa dicek silang oleh pengguna di luar sistem (mis. Dapodik).
   async statistikSekolah() {
     const rows = await this.prisma.case.findMany({
-      include: { student: { include: { school: true } } },
+      select: {
+        status: true,
+        student: {
+          select: {
+            school: { select: { id: true, npsn: true, nama: true } },
+          },
+        },
+      },
     });
     const bySchool = new Map<string, { npsn: string; nama: string; total: number; aktif: number }>();
     for (const c of rows) {

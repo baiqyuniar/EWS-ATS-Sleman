@@ -26,9 +26,17 @@ import type { Student } from "../../types/api";
 import { STUDENT_STATUS_LABEL } from "../../types/api";
 import { useAuth } from "../../hooks/useAuth";
 
+const KELAS_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
+  value: `Kelas ${i + 1}`,
+  label: `Kelas ${i + 1}`,
+}));
+
+const MASTER_STALE_TIME = 5 * 60_000;
+
 export default function StudentListPage() {
-  const { role } = useAuth();
-  const canWrite = role === "ADMIN" || role === "SEKOLAH";
+  const { role, user } = useAuth();
+  const isSchoolUser = role === "SEKOLAH";
+  const canWrite = role === "ADMIN" || isSchoolUser;
 
   const [selectedPrediction, setSelectedPrediction] =
     useState<{
@@ -38,7 +46,9 @@ export default function StudentListPage() {
 
   const { data: schoolData } = useQuery({
     queryKey: ["master-school-options"],
-    queryFn: () => schoolsApi.list({ limit: 200 }),
+    queryFn: () => schoolsApi.list({ limit: 5000 }),
+    staleTime: MASTER_STALE_TIME,
+    enabled: !isSchoolUser,
   });
 
   const schoolOptions = (schoolData?.data ?? []).map((s) => ({
@@ -49,36 +59,43 @@ export default function StudentListPage() {
   const { data: agamaData } = useQuery({
     queryKey: ["master-agama-options"],
     queryFn: () => agamaApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const { data: kebutuhanKhususData } = useQuery({
     queryKey: ["master-kebutuhan-khusus-options"],
     queryFn: () => kebutuhanKhususApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const { data: jenisTinggalData } = useQuery({
     queryKey: ["master-jenis-tinggal-options"],
     queryFn: () => jenisTinggalApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const { data: alatTransportasiData } = useQuery({
     queryKey: ["master-alat-transportasi-options"],
     queryFn: () => alatTransportasiApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const { data: pekerjaanOrtuData } = useQuery({
     queryKey: ["master-pekerjaan-ortu-options"],
     queryFn: () => pekerjaanOrtuApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const { data: pendidikanOrtuData } = useQuery({
     queryKey: ["master-pendidikan-ortu-options"],
     queryFn: () => pendidikanOrtuApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const { data: penghasilanOrtuData } = useQuery({
     queryKey: ["master-penghasilan-ortu-options"],
     queryFn: () => penghasilanOrtuApi.list({ limit: 100 }),
+    staleTime: MASTER_STALE_TIME,
   });
 
   const agamaOptions = (agamaData?.data ?? []).map((r) => ({
@@ -148,7 +165,12 @@ export default function StudentListPage() {
               ...q,
               excludeStatus: "PUTUS_SEKOLAH",
             }),
-          create: createStudent,
+          create: (payload) =>
+            createStudent(
+              isSchoolUser && user?.schoolId
+                ? { ...payload, schoolId: user.schoolId }
+                : payload,
+            ),
           update: updateStudent,
           remove: deleteStudent,
         }}
@@ -276,14 +298,25 @@ export default function StudentListPage() {
           ],
         },
 
-        { name: "kelas", label: "Kelas" },
-
         {
-          name: "schoolId",
-          label: "Sekolah",
+          name: "kelas",
+          label: "Kelas",
           type: "select",
-          options: schoolOptions,
+          options: KELAS_OPTIONS,
         },
+
+        ...(!isSchoolUser
+          ? [
+              {
+                name: "schoolId",
+                label: "Sekolah",
+                type: "select" as const,
+                searchable: true,
+                searchPlaceholder: "Cari nama sekolah...",
+                options: schoolOptions,
+              },
+            ]
+          : []),
 
         {
           name: "agamaId",
