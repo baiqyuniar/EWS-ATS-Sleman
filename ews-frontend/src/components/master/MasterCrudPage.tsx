@@ -14,6 +14,7 @@ import DashboardLayout from "../../layouts/DashboardLayout";
 import Modal from "../ui/Modal";
 import Pagination from "../ui/Pagination";
 import EmptyState from "../ui/EmptyState";
+import SearchableSelect from "../ui/SearchableSelect";
 import { ErrorAlert } from "../ui/Alert";
 import { apiErrorMessage } from "../../lib/api";
 import { useToast } from "../../context/ToastContext";
@@ -25,6 +26,8 @@ export interface FieldConfig {
   label: string;
   type?: "text" | "number" | "textarea" | "select" | "checkbox" | "date" | "email";
   options?: { value: string | number; label: string }[];
+  searchable?: boolean;
+  searchPlaceholder?: string;
   required?: boolean;
   placeholder?: string;
   hideOnEdit?: boolean;
@@ -53,6 +56,7 @@ interface Props<T extends { id: number }> {
   description?: string;
   icon?: LucideIcon;
   queryKey: string;
+  invalidateKeys?: string[];
   api: CrudApi<T>;
   columns: ColumnConfig<T>[];
   fields: FieldConfig[];
@@ -68,6 +72,7 @@ export default function MasterCrudPage<T extends { id: number }>({
   description,
   icon: Icon,
   queryKey,
+  invalidateKeys,
   api,
   columns,
   fields,
@@ -155,6 +160,9 @@ export default function MasterCrudPage<T extends { id: number }>({
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [queryKey] });
+      invalidateKeys?.forEach((key) =>
+        qc.invalidateQueries({ queryKey: [key] })
+      );
       setModalOpen(false);
       toast.success(
         editing ? "Data berhasil diperbarui!" : "Data baru berhasil ditambahkan!",
@@ -172,6 +180,9 @@ export default function MasterCrudPage<T extends { id: number }>({
     mutationFn: (id: number) => api.remove(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [queryKey] });
+      invalidateKeys?.forEach((key) =>
+        qc.invalidateQueries({ queryKey: [key] })
+      );
       setDeleteTarget(null);
       setDeleteError("");
       toast.success("Data berhasil dihapus!", "Sukses");
@@ -330,26 +341,44 @@ export default function MasterCrudPage<T extends { id: number }>({
                     className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30"
                   />
                 ) : field.type === "select" ? (
-                  <select
-                    required={field.required}
-                    value={form[field.name] ?? ""}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        [field.name]:
-                          field.options?.find((o) => String(o.value) === e.target.value)
-                            ?.value ?? e.target.value,
-                      })
-                    }
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 bg-white"
-                  >
-                    <option value="">Pilih {field.label}</option>
-                    {field.options?.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                  field.searchable ? (
+                    <SearchableSelect
+                      required={field.required}
+                      options={field.options ?? []}
+                      value={form[field.name] ?? ""}
+                      onChange={(val) =>
+                        setForm({
+                          ...form,
+                          [field.name]: val,
+                        })
+                      }
+                      placeholder={field.placeholder ?? `Pilih ${field.label}`}
+                      searchPlaceholder={
+                        field.searchPlaceholder ?? `Cari ${field.label}...`
+                      }
+                    />
+                  ) : (
+                    <select
+                      required={field.required}
+                      value={form[field.name] ?? ""}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          [field.name]:
+                            field.options?.find((o) => String(o.value) === e.target.value)
+                              ?.value ?? e.target.value,
+                        })
+                      }
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 bg-white"
+                    >
+                      <option value="">Pilih {field.label}</option>
+                      {field.options?.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  )
                 ) : field.type === "checkbox" ? (
                   <label className="flex items-center gap-2 text-sm text-slate-600">
                     <input

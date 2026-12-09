@@ -6,6 +6,7 @@ export default function OpdPage() {
   return (
     <MasterCrudPage<Opd>
       queryKey="master-opd"
+      invalidateKeys={["master-opd-options"]}
       api={opdApi}
       searchPlaceholder="Cari nama OPD..."
       itemLabel={(r) => r.nama}

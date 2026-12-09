@@ -7,6 +7,7 @@ export default function WilayahPage() {
   return (
     <MasterCrudPage<Wilayah>
       queryKey="master-wilayah"
+      invalidateKeys={["master-wilayah-options"]}
       api={wilayahApi}
       searchPlaceholder="Cari kapanewon..."
       itemLabel={(r) => r.kapanewon}

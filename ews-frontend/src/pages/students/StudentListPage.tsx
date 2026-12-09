@@ -46,7 +46,7 @@ export default function StudentListPage() {
 
   const { data: schoolData } = useQuery({
     queryKey: ["master-school-options"],
-    queryFn: () => schoolsApi.list({ limit: 1000 }),
+    queryFn: () => schoolsApi.list({ limit: 5000 }),
     staleTime: MASTER_STALE_TIME,
     enabled: !isSchoolUser,
   });
@@ -311,6 +311,8 @@ export default function StudentListPage() {
                 name: "schoolId",
                 label: "Sekolah",
                 type: "select" as const,
+                searchable: true,
+                searchPlaceholder: "Cari nama sekolah...",
                 options: schoolOptions,
               },
             ]
