@@ -25,7 +25,7 @@ export interface FieldConfig {
   name: string;
   label: string;
   type?: "text" | "number" | "textarea" | "select" | "checkbox" | "date" | "email";
-  options?: { value: string | number; label: string }[];
+  options?: { value: string | number; label: string; hidden?: boolean }[];
   searchable?: boolean;
   searchPlaceholder?: string;
   required?: boolean;
@@ -373,7 +373,7 @@ export default function MasterCrudPage<T extends { id: number }>({
                     >
                       <option value="">Pilih {field.label}</option>
                       {field.options?.map((o) => (
-                        <option key={o.value} value={o.value}>
+                        <option key={o.value} value={o.value} hidden={o.hidden}>
                           {o.label}
                         </option>
                       ))}

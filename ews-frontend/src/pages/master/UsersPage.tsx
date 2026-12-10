@@ -27,7 +27,10 @@ export default function UsersPage() {
   });
   const { data: wilayahData } = useQuery({
     queryKey: ["master-wilayah-options"],
-    queryFn: () => wilayahApi.list({ limit: 200 }),
+    // Ambil seluruh data wilayah (bukan hanya 200 baris pertama) agar kapanewon
+    // yang baru ditambahkan di Mastering Wilayah ikut muncul di dropdown.
+    queryFn: () => wilayahApi.list({ limit: 10000 }),
+    refetchOnMount: "always",
   });
 
   const schoolOptions = (schoolData?.data ?? []).map((s) => ({
@@ -38,10 +41,23 @@ export default function UsersPage() {
     value: o.id,
     label: o.nama.toUpperCase(),
   }));
-  const wilayahOptions = (wilayahData?.data ?? []).map((w) => ({
-    value: w.id,
-    label: w.kapanewon,
-  }));
+  // Tabel wilayah berisi satu baris per kalurahan, sehingga satu kapanewon bisa
+  // muncul berkali-kali. Tampilkan satu opsi per kapanewon (id terkecil sebagai
+  // perwakilan); baris lain disembunyikan namun tetap dikenali saat mengedit user
+  // yang sudah terhubung ke id tersebut. Akses peran Kapanewon di backend memakai
+  // nama kapanewon, jadi id mana pun dari kapanewon yang sama setara.
+  const wilayahOptions = (() => {
+    const rows = [...(wilayahData?.data ?? [])].sort((a, b) => a.id - b.id);
+    const seen = new Set<string>();
+    const opts = rows.map((w) => {
+      const label = (w.kapanewon ?? "").trim();
+      const key = label.toLowerCase();
+      const hidden = seen.has(key);
+      seen.add(key);
+      return { value: w.id, label, hidden };
+    });
+    return opts.sort((a, b) => a.label.localeCompare(b.label, "id"));
+  })();
   const roleOptions = Object.entries(ROLE_LABEL).map(([value, label]) => ({
     value,
     label,

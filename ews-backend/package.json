@@ -16,6 +16,7 @@
     "seed": "ts-node prisma/seed.ts",
     "seed:puskesmas": "ts-node prisma/scripts/seed-puskesmas.ts",
     "seed:ats-do": "ts-node prisma/scripts/seed-ats-do.ts",
+    "seed:sekolah-testing": "ts-node prisma/scripts/seed-sekolah-testing.ts",
     "import:siswa-aktif": "ts-node prisma/scripts/import-siswa-aktif-excel.ts",
     "generate:siswa-aktif-sql": "ts-node prisma/scripts/generate-siswa-aktif-sql.ts",
     "encrypt:parent-nik": "ts-node prisma/scripts/encrypt-parent-nik.ts"

@@ -4,6 +4,11 @@ import { Check, ChevronDown, Search, X } from "lucide-react";
 export interface SelectOption {
   value: string | number;
   label: string;
+  /**
+   * Opsi tersembunyi tidak ditampilkan di daftar pilihan, tetapi tetap dipakai
+   * untuk menampilkan label nilai yang sedang terpilih (mis. data lama/duplikat).
+   */
+  hidden?: boolean;
 }
 
 interface SearchableSelectProps {
@@ -43,8 +48,9 @@ export default function SearchableSelect({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(q));
+    const selectable = options.filter((o) => !o.hidden);
+    if (!q) return selectable;
+    return selectable.filter((o) => o.label.toLowerCase().includes(q));
   }, [options, query]);
 
   const visibleOptions = useMemo(
