@@ -84,7 +84,7 @@ export class AuthController {
 
   // Soal captcha baru untuk ditampilkan di halaman login (lihat CaptchaService).
   // Sengaja tidak pakai JwtAuthGuard — endpoint ini dipanggil SEBELUM login.
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Throttle({ default: { limit: () => Number(process.env.THROTTLE_CAPTCHA_LIMIT) || 200, ttl: 60_000 } })
   @Get('captcha')
   getCaptcha() {
     return this.captchaService.generate();
@@ -111,7 +111,7 @@ export class AuthController {
   // SECURITY: mitigasi brute-force — maksimal 5 percobaan login per menit per IP,
   // jauh lebih ketat daripada limit umum (lihat THROTTLE_LOGIN_LIMIT di .env / ThrottlerModule).
   // Lapisan tambahan: captcha (di atas) + lockdown per akun (lihat AuthService.login()).
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: () => Number(process.env.THROTTLE_LOGIN_IP_LIMIT) || 150, ttl: 60_000 } })
   @Post('login')
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const session = await this.authService.login(
