@@ -111,6 +111,7 @@ const menuGroups: MenuGroup[] = [
     // ],
     title: "PENCEGAHAN & PENANGANAN",
     menus: [
+      { name: "Rujukan Masuk", icon: Bell, path: "/referrals", roles: ["OPD"] },
       {
         name: "Detail Intervensi Kasus",
         icon: FolderKanban,
@@ -123,7 +124,6 @@ const menuGroups: MenuGroup[] = [
         path: "/cases",
         roles: ["ADMIN", "SEKOLAH", "KAPANEWON"], // sesuaikan dengan role non-OPD yang ada
       },
-      { name: "Rujukan Masuk", icon: Bell, path: "/referrals", roles: ["OPD"] },
     ],
   },
   {
