@@ -1,6 +1,72 @@
 import { Printer, X, FileText } from "lucide-react";
-import type { Case, HomeVisitResult } from "../../types/api";
+import type { Attachment, Case, HomeVisitResult } from "../../types/api";
 import logoSleman from "../../assets/logo-sleman.png";
+import {
+  getDisplayFileName,
+  isPdfFile,
+  useAuthBlobUrl,
+} from "./AttachmentViewerModal";
+
+function PdfAttachmentItem({ item }: { item: Attachment }) {
+  const displayName = getDisplayFileName(item.fileName, item.fileUrl);
+  const pdf = isPdfFile(item.fileUrl, item.mimeType);
+  const { blobUrl } = useAuthBlobUrl(pdf ? null : item.fileUrl, null);
+
+  if (pdf) {
+    return (
+      <div className="inline-flex items-center gap-1.5 border border-slate-300 bg-white rounded px-2 py-1.5 text-[10px] font-sans break-inside-avoid">
+        <FileText size={13} className="text-rose-600 shrink-0" />
+        <span className="font-semibold text-slate-800 max-w-[180px] truncate">
+          {displayName}
+        </span>
+        <span className="text-slate-500">(Dokumen PDF)</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border border-slate-300 bg-white rounded p-1 text-center break-inside-avoid">
+      {blobUrl ? (
+        <img
+          src={blobUrl}
+          alt={displayName}
+          className="w-36 h-24 object-cover rounded mx-auto"
+        />
+      ) : (
+        <div className="w-36 h-24 bg-slate-100 rounded flex items-center justify-center text-[10px] text-slate-400">
+          Memuat gambar...
+        </div>
+      )}
+      <p className="text-[9px] text-slate-600 font-sans mt-1 max-w-[144px] truncate mx-auto">
+        {displayName}
+      </p>
+    </div>
+  );
+}
+
+function PdfAttachmentStrip({
+  items,
+  label,
+}: {
+  items?: Attachment[] | null;
+  label?: string;
+}) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div className="mt-1.5 break-inside-avoid">
+      {label && (
+        <p className="text-[10px] font-semibold text-slate-700 mb-1 font-sans">
+          {label}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => (
+          <PdfAttachmentItem key={item.id} item={item} />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const HOME_VISIT_LABEL: Record<HomeVisitResult, string> = {
   KEMBALI_SEKOLAH: "Kembali Bersekolah (Berhasil)",
@@ -222,6 +288,12 @@ export default function CasePdfReportModal({ kase, onClose }: Props) {
                   </tr>
                 </tbody>
               </table>
+              <PdfAttachmentStrip
+                items={(kase.attachments ?? []).filter(
+                  (a) => a.ownerType === "CASE_REPORT",
+                )}
+                label="Bukti Dukung Pelaporan / Pengaduan & Verifikasi:"
+              />
             </div>
 
             {/* ================= 3. RIWAYAT TINDAKAN & INTERVENSI ================= */}
@@ -287,6 +359,10 @@ export default function CasePdfReportModal({ kase, onClose }: Props) {
                           </td>
                           <td className="border border-slate-200 px-2 py-1">
                             {hv.catatan || "-"}
+                            <PdfAttachmentStrip
+                              items={hv.fotos}
+                              label="Bukti Dukung:"
+                            />
                           </td>
                         </tr>
                       ))}
@@ -300,6 +376,12 @@ export default function CasePdfReportModal({ kase, onClose }: Props) {
                 <p className="font-sans font-bold text-slate-800 text-[11px] mb-1">
                   3. Rujukan &amp; Tindakan Intervensi Lintas OPD
                 </p>
+                <PdfAttachmentStrip
+                  items={(kase.attachments ?? []).filter(
+                    (a) => a.ownerType === "CASE",
+                  )}
+                  label="Bukti Dukung Rujukan Kapanewon:"
+                />
                 {(kase.referrals?.length ?? 0) === 0 ? (
                   <p className="text-[11px] text-slate-500 italic">
                     Kasus tidak memerlukan rujukan ke OPD (selesai di tingkat sekolah/kunjungan).
@@ -352,6 +434,14 @@ export default function CasePdfReportModal({ kase, onClose }: Props) {
                                   {inv.hasil && (
                                     <div className="pl-4 text-emerald-700 font-semibold mt-0.5">
                                       ↳ Hasil Intervensi: {inv.hasil}
+                                    </div>
+                                  )}
+                                  {inv.attachments && inv.attachments.length > 0 && (
+                                    <div className="pl-4 mt-1">
+                                      <PdfAttachmentStrip
+                                        items={inv.attachments}
+                                        label="Bukti Dukung Intervensi:"
+                                      />
                                     </div>
                                   )}
                                 </li>

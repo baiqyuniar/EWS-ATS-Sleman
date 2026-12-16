@@ -6,6 +6,7 @@ import { Megaphone } from "lucide-react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import StudentPicker from "../../components/cases/StudentPicker";
 import ActiveCaseConflictCard from "../../components/cases/ActiveCaseConflictCard";
+import FileUploadField from "../../components/cases/FileUploadField";
 import { createPengaduanMasyarakat } from "../../services/cases.service";
 import type { Student, ActiveCaseConflict } from "../../types/api";
 import { ErrorAlert } from "../../components/ui/Alert";
@@ -22,6 +23,7 @@ export default function CaseCreatePengaduanPage() {
   const [caraPengaduan, setCaraPengaduan] = useState("");
   const [kondisiAwal, setKondisiAwal] = useState("");
   const [isiLaporan, setIsiLaporan] = useState("");
+  const [lampiranUrls, setLampiranUrls] = useState<string[]>([]);
   const [conflict, setConflict] = useState<ActiveCaseConflict | null>(null);
 
   const mutation = useMutation({
@@ -34,6 +36,7 @@ export default function CaseCreatePengaduanPage() {
         kondisiAwal: kondisiAwal || undefined,
         isiLaporan: isiLaporan || undefined,
         forceNewCase,
+        lampiranUrls: lampiranUrls.length ? lampiranUrls : undefined,
       }),
     onSuccess: (created) => {
       toast.success("Laporan pengaduan masyarakat berhasil dibuat!", "Sukses");
@@ -145,6 +148,12 @@ export default function CaseCreatePengaduanPage() {
                 className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm"
               />
             </div>
+
+            <FileUploadField
+              label="Bukti Dukung Pengaduan (Gambar / PDF, opsional)"
+              urls={lampiranUrls}
+              onChange={setLampiranUrls}
+            />
 
             <ErrorAlert message={nonConflictError} />
             {conflict && (

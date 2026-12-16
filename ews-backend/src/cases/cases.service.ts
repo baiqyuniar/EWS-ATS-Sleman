@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { CaseSource, CaseStatus, UserRole } from "@prisma/client";
+import { AttachmentOwnerType, CaseSource, CaseStatus, UserRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { generateCaseNumber } from "../common/case-number.util";
 import { CaseStateMachineService } from "./case-state-machine.service";
@@ -35,12 +35,26 @@ function withDecryptedCaseStudent<T extends { student?: any }>(kase: T): T {
 const CASE_INCLUDE = {
   student: { include: { school: true } },
   report: true,
-  homeVisits: { orderBy: { visitNumber: "asc" as const } },
+  attachments: { orderBy: { uploadedAt: "asc" as const } },
+  homeVisits: {
+    orderBy: { visitNumber: "asc" as const },
+    include: {
+      fotos: { orderBy: { uploadedAt: "asc" as const } },
+      petugas: { select: { id: true, name: true, role: true } },
+    },
+  },
   referrals: {
     include: {
       opd: true,
       riskFactor: true,
-      interventions: { include: { interventionType: true } },
+      interventions: {
+        include: {
+          interventionType: true,
+          attachments: { orderBy: { uploadedAt: "asc" as const } },
+          petugas: { select: { id: true, name: true, role: true } },
+        },
+        orderBy: { createdAt: "asc" as const },
+      },
       reviews: true,
     },
   },
@@ -136,6 +150,14 @@ export class CasesService {
         catatan: dto.catatan,
         createdById: user.userId,
         report: { create: { isiLaporan: dto.isiLaporan } },
+        attachments: dto.lampiranUrls?.length
+          ? {
+              create: dto.lampiranUrls.map((url) => ({
+                ownerType: AttachmentOwnerType.CASE_REPORT,
+                fileUrl: url,
+              })),
+            }
+          : undefined,
       },
       include: CASE_INCLUDE,
     });
@@ -202,6 +224,14 @@ export class CasesService {
             isiLaporan: dto.isiLaporan,
           },
         },
+        attachments: dto.lampiranUrls?.length
+          ? {
+              create: dto.lampiranUrls.map((url) => ({
+                ownerType: AttachmentOwnerType.CASE_REPORT,
+                fileUrl: url,
+              })),
+            }
+          : undefined,
       },
       include: CASE_INCLUDE,
     });
@@ -276,6 +306,16 @@ export class CasesService {
         koordinasiSekolah: dto.koordinasiSekolah,
       },
     });
+
+    if (dto.lampiranUrls?.length) {
+      await this.prisma.attachment.createMany({
+        data: dto.lampiranUrls.map((url) => ({
+          ownerType: AttachmentOwnerType.CASE_REPORT,
+          caseId,
+          fileUrl: url,
+        })),
+      });
+    }
 
     return this.stateMachine.transition(
       caseId,

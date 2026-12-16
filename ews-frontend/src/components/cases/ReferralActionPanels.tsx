@@ -124,6 +124,8 @@ export function InterventionResultForm({ interventionId, onDone }: { interventio
     onSuccess: () => {
       onDone();
       setOpen(false);
+      setHasil("");
+      setLampiranUrls([]);
       toast.success("Hasil intervensi berhasil disimpan!", "Sukses");
     },
     onError: (err) => {
@@ -151,7 +153,11 @@ export function InterventionResultForm({ interventionId, onDone }: { interventio
         rows={2}
         className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
       />
-      <FileUploadField label="Lampiran (opsional)" urls={lampiranUrls} onChange={setLampiranUrls} />
+      <FileUploadField
+        label="Bukti Dukung Hasil Intervensi (Gambar / PDF, opsional)"
+        urls={lampiranUrls}
+        onChange={setLampiranUrls}
+      />
       <ErrorAlert message={mutation.isError ? apiErrorMessage(mutation.error) : null} />
       <button
         onClick={() => mutation.mutate()}

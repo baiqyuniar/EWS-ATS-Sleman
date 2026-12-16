@@ -6,6 +6,7 @@ import DashboardLayout from "../../layouts/DashboardLayout";
 import { getReferral } from "../../services/referral.service";
 import { useAuth } from "../../hooks/useAuth";
 import { AssignmentStatusBadge, RiskBadge } from "../../components/ui/Badge";
+import { AttachmentThumbGrid } from "../../components/cases/AttachmentViewerModal";
 import {
   VerifyReferralButton,
   InterventionCreatePanel,
@@ -111,6 +112,7 @@ export default function ReferralDetailPage() {
                 ) : (
                   <p className="text-xs text-amber-600 mt-2">Hasil belum diisi (BR-16)</p>
                 )}
+                <AttachmentThumbGrid items={iv.attachments} label="Bukti Dukung Intervensi OPD" />
               </div>
             ))}
             {(referral.interventions?.length ?? 0) === 0 && (

@@ -20,6 +20,11 @@ export class CreateReferralDto {
   @IsOptional()
   @IsString()
   catatan?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  lampiranUrls?: string[];
 }
 
 // Jalur ringan: rujukan langsung siswa Putus Sekolah (DO) oleh Admin, tanpa Case.
@@ -37,4 +42,9 @@ export class CreateDoStudentReferralDto {
   @IsOptional()
   @IsString()
   catatan?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  lampiranUrls?: string[];
 }

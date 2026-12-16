@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -29,6 +30,11 @@ export class CreatePelaporanSekolahDto {
   @IsOptional()
   @IsBoolean()
   forceNewCase?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  lampiranUrls?: string[];
 }
 
 export class CreatePengaduanMasyarakatDto {
@@ -58,6 +64,11 @@ export class CreatePengaduanMasyarakatDto {
   @IsOptional()
   @IsBoolean()
   forceNewCase?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  lampiranUrls?: string[];
 }
 
 export class VerifikasiNikDto {
@@ -80,6 +91,11 @@ export class VerifikasiPengaduanDto {
   @IsOptional()
   @IsString()
   catatan?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  lampiranUrls?: string[];
 }
 
 export class FindCasesQueryDto extends PaginationDto {

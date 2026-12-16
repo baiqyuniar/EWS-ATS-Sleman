@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AssignmentStatus, CaseStatus, ReferralOrigin, StudentStatus, UserRole } from '@prisma/client';
+import { AssignmentStatus, AttachmentOwnerType, CaseStatus, ReferralOrigin, StudentStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CaseStateMachineService } from '../cases/case-state-machine.service';
 import { CreateDoStudentReferralDto, CreateReferralDto } from './dto/referral.dto';
@@ -57,6 +57,16 @@ export class ReferralService {
         }),
       ),
     );
+
+    if (dto.lampiranUrls?.length) {
+      await this.prisma.attachment.createMany({
+        data: dto.lampiranUrls.map((url) => ({
+          ownerType: AttachmentOwnerType.CASE,
+          caseId,
+          fileUrl: url,
+        })),
+      });
+    }
 
     const namaOpd = opds.map((o) => o.nama).join(', ');
     await this.stateMachine.transition(
@@ -116,7 +126,14 @@ export class ReferralService {
         riskFactor: true,
         case: { include: { student: true } },
         student: true,
-        interventions: { include: { interventionType: true, petugas: { select: { id: true, name: true } } } },
+        interventions: {
+          include: {
+            interventionType: true,
+            attachments: { orderBy: { uploadedAt: 'asc' } },
+            petugas: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
         reviews: { include: { reviewedBy: { select: { id: true, name: true } } } },
       },
     });

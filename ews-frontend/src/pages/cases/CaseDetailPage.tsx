@@ -20,6 +20,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import CaseTimeline from "../../components/cases/CaseTimeline";
 import CasePdfReportModal from "../../components/cases/CasePdfReportModal";
 import FileUploadField from "../../components/cases/FileUploadField";
+import { AttachmentThumbGrid } from "../../components/cases/AttachmentViewerModal";
 import {
   InterventionCreatePanel,
   InterventionResultForm,
@@ -210,6 +211,12 @@ export default function CaseDetailPage() {
                 </>
               )}
             </dl>
+            <AttachmentThumbGrid
+              items={(kase.attachments ?? []).filter(
+                (a) => a.ownerType === "CASE_REPORT",
+              )}
+              label="Bukti Dukung Pelaporan / Pengaduan & Verifikasi"
+            />
           </Section>
         )}
 
@@ -249,23 +256,10 @@ export default function CaseDetailPage() {
                   {hv.catatan && (
                     <p className="text-sm text-slate-500 mt-1">{hv.catatan}</p>
                   )}
-                  {hv.fotos && hv.fotos.length > 0 && (
-                    <div className="flex gap-2 mt-2 flex-wrap">
-                      {hv.fotos.map((f) => (
-                        <a
-                          key={f.id}
-                          href={
-                            f.fileUrl.startsWith("http") ? f.fileUrl : f.fileUrl
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs text-blue-600 underline"
-                        >
-                          Lihat Foto
-                        </a>
-                      ))}
-                    </div>
-                  )}
+                  <AttachmentThumbGrid
+                    items={hv.fotos}
+                    label="Bukti Dukung Home Visit"
+                  />
                 </div>
               ))}
               {(kase.homeVisits?.length ?? 0) === 0 && (
@@ -285,6 +279,16 @@ export default function CaseDetailPage() {
           !kase.referrals?.length && (
             <ReferralPanel caseId={caseId} onDone={invalidate} />
           )}
+
+        {(kase.attachments ?? []).some((a) => a.ownerType === "CASE") && (
+          <Section icon={Building2} title="Bukti Dukung Rujukan Kapanewon">
+            <AttachmentThumbGrid
+              items={(kase.attachments ?? []).filter(
+                (a) => a.ownerType === "CASE",
+              )}
+            />
+          </Section>
+        )}
 
         {(kase.referrals ?? []).map((referral) => (
           <ReferralCard
@@ -439,6 +443,7 @@ function VerifikasiPengaduanPanel({
 }) {
   const [koordinasiSekolah, setKoordinasiSekolah] = useState("");
   const [catatan, setCatatan] = useState("");
+  const [lampiranUrls, setLampiranUrls] = useState<string[]>([]);
   const toast = useToast();
   const mutation = useMutation({
     mutationFn: () =>
@@ -446,9 +451,11 @@ function VerifikasiPengaduanPanel({
         validasiIdentitas: true,
         koordinasiSekolah: koordinasiSekolah || undefined,
         catatan: catatan || undefined,
+        lampiranUrls: lampiranUrls.length ? lampiranUrls : undefined,
       }),
     onSuccess: () => {
       onDone();
+      setLampiranUrls([]);
       toast.success("Verifikasi pengaduan berhasil dicatat!", "Sukses");
     },
     onError: (err) => {
@@ -475,6 +482,11 @@ function VerifikasiPengaduanPanel({
           placeholder="Catatan (opsional)"
           rows={2}
           className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm"
+        />
+        <FileUploadField
+          label="Bukti Dukung Verifikasi Kapanewon (Gambar / PDF, opsional)"
+          urls={lampiranUrls}
+          onChange={setLampiranUrls}
         />
         <ErrorAlert
           message={mutation.isError ? apiErrorMessage(mutation.error) : null}
@@ -576,10 +588,9 @@ function HomeVisitPanel({
         className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
       />
       <FileUploadField
-        label="Bukti Foto Home Visit (BR-15, wajib)"
+        label="Bukti Dukung Home Visit (Gambar / PDF, wajib)"
         urls={fotoUrls}
         onChange={setFotoUrls}
-        accept="image/*"
         required
       />
       <ErrorAlert
@@ -673,6 +684,10 @@ function ReferralCard({
                 Hasil belum diisi (BR-16)
               </p>
             )}
+            <AttachmentThumbGrid
+              items={iv.attachments}
+              label="Bukti Dukung Intervensi OPD"
+            />
           </div>
         ))}
       </div>
@@ -744,6 +759,7 @@ function ReferralPanel({
   const [riskFactorId, setRiskFactorId] = useState<number | "">("");
   const [tingkatRisiko, setTingkatRisiko] = useState<RiskCategory>("SEDANG");
   const [catatan, setCatatan] = useState("");
+  const [lampiranUrls, setLampiranUrls] = useState<string[]>([]);
   const toast = useToast();
 
   const toggleOpd = (id: number) => {
@@ -759,9 +775,11 @@ function ReferralPanel({
         riskFactorId: riskFactorId ? Number(riskFactorId) : undefined,
         tingkatRisiko,
         catatan: catatan || undefined,
+        lampiranUrls: lampiranUrls.length ? lampiranUrls : undefined,
       }),
     onSuccess: () => {
       onDone();
+      setLampiranUrls([]);
       toast.success("Rujukan kasus ke OPD berhasil dibuat!", "Sukses");
     },
     onError: (err) => {
@@ -849,6 +867,11 @@ function ReferralPanel({
           placeholder="Catatan rujukan (opsional)"
           rows={2}
           className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+        />
+        <FileUploadField
+          label="Bukti Dukung Rujukan Kapanewon (Gambar / PDF, opsional)"
+          urls={lampiranUrls}
+          onChange={setLampiranUrls}
         />
         <ErrorAlert
           message={mutation.isError ? apiErrorMessage(mutation.error) : null}

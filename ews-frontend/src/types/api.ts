@@ -1323,6 +1323,7 @@ export interface CaseReport {
 
 export interface Attachment {
   id: number;
+  ownerType?: "CASE" | "HOME_VISIT" | "INTERVENTION" | "REGULATION" | "CASE_REPORT";
   fileUrl: string;
   fileName?: string | null;
   mimeType?: string | null;
@@ -1431,6 +1432,7 @@ export interface Case {
   closedAt?: string | null;
   reopenedAt?: string | null;
   report?: CaseReport | null;
+  attachments?: Attachment[];
   homeVisits?: HomeVisit[];
   // Multi-OPD: satu Case bisa dirujuk ke beberapa OPD sekaligus (satu Referral per OPD).
   referrals?: Referral[];
@@ -1542,6 +1544,7 @@ export interface CreatePelaporanSekolahPayload {
   catatan?: string;
   isiLaporan?: string;
   forceNewCase?: boolean;
+  lampiranUrls?: string[];
 }
 
 export interface CreatePengaduanMasyarakatPayload {
@@ -1552,6 +1555,7 @@ export interface CreatePengaduanMasyarakatPayload {
   kondisiAwal?: string;
   isiLaporan?: string;
   forceNewCase?: boolean;
+  lampiranUrls?: string[];
 }
 
 export interface ActiveCaseConflict {
@@ -1568,6 +1572,7 @@ export interface VerifikasiPengaduanPayload {
   validasiIdentitas: boolean;
   koordinasiSekolah?: string;
   catatan?: string;
+  lampiranUrls?: string[];
 }
 
 export interface CreateHomeVisitPayload {
@@ -1585,6 +1590,7 @@ export interface CreateReferralPayload {
   tingkatRisiko: RiskCategory;
   opdIds: number[];
   catatan?: string;
+  lampiranUrls?: string[];
 }
 
 // Jalur ringan: rujukan langsung siswa Putus Sekolah (DO) oleh Admin, tanpa Case.
