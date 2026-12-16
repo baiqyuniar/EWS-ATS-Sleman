@@ -124,6 +124,12 @@ const menuGroups: MenuGroup[] = [
         path: "/cases",
         roles: ["ADMIN", "SEKOLAH", "KAPANEWON"], // sesuaikan dengan role non-OPD yang ada
       },
+      {
+        name: "Daftar Kasus",
+        icon: FolderKanban,
+        path: "/cases",
+        roles: ["DINAS_PENDIDIKAN"],
+      },
     ],
   },
   {

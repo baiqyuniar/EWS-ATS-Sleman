@@ -144,6 +144,33 @@ export default function CaseDetailPage() {
               <CaseSourceBadge value={kase.source} />
             </div>
           </div>
+          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500">
+            <span>
+              Dibuat:{" "}
+              <strong className="text-slate-700">
+                {new Date(kase.createdAt).toLocaleString("id-ID", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </strong>
+              {kase.createdBy?.name ? ` oleh ${kase.createdBy.name}` : ""}
+            </span>
+            <span>
+              Progres Terakhir:{" "}
+              <strong className="text-slate-700">
+                {new Date(kase.updatedAt).toLocaleString("id-ID", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </strong>
+            </span>
+          </div>
           {kase.catatan && (
             <p className="text-sm text-slate-600 bg-slate-50 rounded-2xl px-4 py-3 mt-4">
               {kase.catatan}
