@@ -35,7 +35,7 @@ const ALLOWED_TRANSITIONS: Record<CaseStatus, { to: CaseStatus; roles: UserRole[
     { to: CaseStatus.SELESAI_PENCEGAHAN, roles: [UserRole.SEKOLAH, UserRole.ADMIN] },
     { to: CaseStatus.MENUNGGU_RUJUKAN, roles: [UserRole.SEKOLAH, UserRole.ADMIN] },
   ],
-  SELESAI_PENCEGAHAN: [], // final for the prevention track (BR-08)
+  SELESAI_PENCEGAHAN: [{ to: CaseStatus.CLOSED_CASE, roles: [UserRole.DINAS_PENDIDIKAN, UserRole.ADMIN] }], // Dinas menyetujui Closed Case setelah cek bukti Home Visit
   MENUNGGU_RUJUKAN: [{ to: CaseStatus.DIRUJUK_OPD, roles: [UserRole.KAPANEWON, UserRole.ADMIN] }],
   DIRUJUK_OPD: [{ to: CaseStatus.INTERVENSI_BERJALAN, roles: [UserRole.OPD, UserRole.ADMIN] }],
   INTERVENSI_BERJALAN: [{ to: CaseStatus.VERIFIKASI_PENYELESAIAN, roles: [UserRole.OPD, UserRole.ADMIN] }],

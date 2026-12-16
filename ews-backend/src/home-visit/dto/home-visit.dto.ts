@@ -24,3 +24,22 @@ export class CreateHomeVisitDto {
   @IsNotEmpty({ each: true })
   fotoUrls: string[];
 }
+
+export class UpdateHomeVisitDto {
+  @IsOptional()
+  @IsISO8601()
+  tanggal?: string;
+
+  @IsOptional()
+  @IsEnum(HomeVisitResult)
+  hasil?: HomeVisitResult;
+
+  @IsOptional()
+  @IsString()
+  catatan?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsNotEmpty({ each: true })
+  fotoUrls?: string[];
+}

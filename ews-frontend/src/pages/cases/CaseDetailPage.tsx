@@ -8,6 +8,7 @@ import {
   Home,
   Loader2,
   Lock,
+  Pencil,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -46,7 +47,10 @@ import {
   verifikasiNik,
   verifikasiPengaduan,
 } from "../../services/cases.service";
-import { createHomeVisit } from "../../services/home-visit.service";
+import {
+  createHomeVisit,
+  updateHomeVisit,
+} from "../../services/home-visit.service";
 import { opdApi, riskFactorsApi } from "../../services/master.service";
 import {
   closeCase,
@@ -56,6 +60,7 @@ import {
 import { createReferral } from "../../services/referral.service";
 import type {
   Case,
+  HomeVisit,
   HomeVisitResult,
   Referral,
   RiskCategory,
@@ -147,7 +152,26 @@ export default function CaseDetailPage() {
         </div>
 
         {kase.status === "SELESAI_PENCEGAHAN" && (
-          <SuccessAlert message="Siswa kembali ke sekolah — kasus pencegahan selesai (BR-08). Tidak dilanjutkan ke tahap penanganan." />
+          <div className="space-y-4">
+            <SuccessAlert message="Siswa kembali ke sekolah — pencegahan berhasil (BR-08). Menunggu verifikasi bukti dukung Home Visit & persetujuan Closed Case oleh Dinas Pendidikan." />
+            {(role === "DINAS_PENDIDIKAN" || isAdmin) && (
+              <Section
+                icon={ShieldCheck}
+                title="Persetujuan Closed Case oleh Dinas Pendidikan"
+              >
+                <p className="text-sm text-slate-600 mb-3">
+                  Periksa bukti dukung Home Visit yang diunggah pihak sekolah di
+                  bawah. Jika sudah sesuai, setujui untuk menutup kasus
+                  (Closed Case).
+                </p>
+                <CloseCaseAction
+                  caseId={caseId}
+                  onDone={invalidate}
+                  buttonLabel="Setujui & Tutup Kasus (Closed Case)"
+                />
+              </Section>
+            )}
+          </div>
         )}
         {kase.status === "CLOSED_CASE" && (
           <div className="bg-slate-800 text-white rounded-3xl p-5 flex items-center justify-between">
@@ -240,27 +264,17 @@ export default function CaseDetailPage() {
           <Section icon={Home} title="Home Visit oleh Sekolah">
             <div className="space-y-3 mb-4">
               {(kase.homeVisits ?? []).map((hv) => (
-                <div
+                <HomeVisitCard
                   key={hv.id}
-                  className="border border-slate-100 rounded-2xl p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-semibold text-slate-700">
-                      Kunjungan ke-{hv.visitNumber} &middot;{" "}
-                      {new Date(hv.tanggal).toLocaleDateString("id-ID")}
-                    </p>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                      {HOME_VISIT_RESULT_LABEL[hv.hasil]}
-                    </span>
-                  </div>
-                  {hv.catatan && (
-                    <p className="text-sm text-slate-500 mt-1">{hv.catatan}</p>
-                  )}
-                  <AttachmentThumbGrid
-                    items={hv.fotos}
-                    label="Bukti Dukung Home Visit"
-                  />
-                </div>
+                  hv={hv}
+                  caseId={caseId}
+                  caseStatus={kase.status}
+                  canEdit={
+                    (role === "SEKOLAH" || isAdmin) &&
+                    kase.status !== "CLOSED_CASE"
+                  }
+                  onDone={invalidate}
+                />
               ))}
               {(kase.homeVisits?.length ?? 0) === 0 && (
                 <p className="text-sm text-slate-400">Belum ada kunjungan.</p>
@@ -615,6 +629,168 @@ function HomeVisitPanel({
   );
 }
 
+function HomeVisitCard({
+  hv,
+  caseId,
+  caseStatus,
+  canEdit,
+  onDone,
+}: {
+  hv: HomeVisit;
+  caseId: number;
+  caseStatus: string;
+  canEdit: boolean;
+  onDone: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [tanggal, setTanggal] = useState(
+    new Date(hv.tanggal).toISOString().slice(0, 10),
+  );
+  const [hasil, setHasil] = useState<HomeVisitResult>(hv.hasil);
+  const [catatan, setCatatan] = useState(hv.catatan ?? "");
+  const [fotoUrls, setFotoUrls] = useState<string[]>(
+    (hv.fotos ?? []).map((f) => f.fileUrl),
+  );
+  const toast = useToast();
+
+  const canChangeResult =
+    caseStatus === "VERIFIKASI_NIK" || caseStatus === "HOME_VISIT";
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      updateHomeVisit(caseId, hv.id, {
+        tanggal,
+        hasil: canChangeResult ? hasil : undefined,
+        catatan,
+        fotoUrls,
+      }),
+    onSuccess: () => {
+      onDone();
+      setEditing(false);
+      toast.success("Data Home Visit berhasil diperbarui!", "Sukses");
+    },
+    onError: (err) => {
+      toast.error(
+        apiErrorMessage(err, "Gagal memperbarui data Home Visit"),
+        "Gagal",
+      );
+    },
+  });
+
+  if (editing) {
+    return (
+      <div className="border border-blue-200 bg-blue-50/20 rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold text-slate-800">
+            Edit Kunjungan ke-{hv.visitNumber}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-medium text-slate-600 mb-1 block">
+              Tanggal Kunjungan
+            </label>
+            <input
+              type="date"
+              value={tanggal}
+              onChange={(e) => setTanggal(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-medium text-slate-600 mb-1 block">
+              Hasil / Progres Terakhir
+            </label>
+            <select
+              value={hasil}
+              disabled={!canChangeResult}
+              onChange={(e) => setHasil(e.target.value as HomeVisitResult)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              {Object.entries(HOME_VISIT_RESULT_LABEL).map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <textarea
+          value={catatan}
+          onChange={(e) => setCatatan(e.target.value)}
+          placeholder="Catatan hasil kunjungan..."
+          rows={2}
+          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+        />
+        <FileUploadField
+          label="Bukti Dukung Home Visit (Gambar / PDF, wajib)"
+          urls={fotoUrls}
+          onChange={setFotoUrls}
+          required
+        />
+        <ErrorAlert
+          message={mutation.isError ? apiErrorMessage(mutation.error) : null}
+        />
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(false);
+              setTanggal(new Date(hv.tanggal).toISOString().slice(0, 10));
+              setHasil(hv.hasil);
+              setCatatan(hv.catatan ?? "");
+              setFotoUrls((hv.fotos ?? []).map((f) => f.fileUrl));
+            }}
+            className="flex-1 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => mutation.mutate()}
+            disabled={fotoUrls.length === 0 || mutation.isPending}
+            className="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold disabled:opacity-50"
+          >
+            {mutation.isPending ? "Menyimpan..." : "Simpan Perubahan"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border border-slate-100 rounded-2xl p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-700">
+          Kunjungan ke-{hv.visitNumber} &middot;{" "}
+          {new Date(hv.tanggal).toLocaleDateString("id-ID")}
+        </p>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+            {HOME_VISIT_RESULT_LABEL[hv.hasil]}
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 border border-blue-200 rounded-full px-2.5 py-1 hover:bg-blue-50"
+            >
+              <Pencil size={12} /> Edit
+            </button>
+          )}
+        </div>
+      </div>
+      {hv.catatan && (
+        <p className="text-sm text-slate-500 mt-1">{hv.catatan}</p>
+      )}
+      <AttachmentThumbGrid
+        items={hv.fotos}
+        label="Bukti Dukung Home Visit"
+      />
+    </div>
+  );
+}
+
 // Satu kartu per OPD tujuan rujukan (mendukung multi-OPD — beberapa kartu bisa
 // tampil sekaligus untuk satu Case).
 function ReferralCard({
@@ -893,26 +1069,16 @@ function ReferralPanel({
 }
 
 // ---------------- Monitoring / Close / Reopen ----------------
-function MonitoringPanel({
+function CloseCaseAction({
   caseId,
   onDone,
+  buttonLabel = "Tutup Kasus (Closed Case)",
 }: {
   caseId: number;
   onDone: () => void;
+  buttonLabel?: string;
 }) {
-  const [catatan, setCatatan] = useState("");
   const toast = useToast();
-  const noteMutation = useMutation({
-    mutationFn: () => createMonitoring(caseId, { catatan }),
-    onSuccess: () => {
-      onDone();
-      setCatatan("");
-      toast.success("Catatan monitoring berhasil ditambahkan!", "Sukses");
-    },
-    onError: (err) => {
-      toast.error(apiErrorMessage(err, "Gagal menambahkan monitoring"), "Gagal");
-    },
-  });
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeCatatan, setCloseCatatan] = useState("");
   const closeMutation = useMutation({
@@ -920,6 +1086,7 @@ function MonitoringPanel({
     onSuccess: () => {
       onDone();
       setCloseOpen(false);
+      setCloseCatatan("");
       toast.success("Kasus berhasil ditutup!", "Sukses");
     },
     onError: (err) => {
@@ -928,33 +1095,12 @@ function MonitoringPanel({
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex gap-2">
-        <input
-          value={catatan}
-          onChange={(e) => setCatatan(e.target.value)}
-          placeholder="Tambah catatan monitoring..."
-          className="flex-1 px-4 py-2.5 rounded-2xl border border-slate-200 text-sm"
-        />
-        <button
-          onClick={() => noteMutation.mutate()}
-          disabled={!catatan || noteMutation.isPending}
-          className="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold disabled:opacity-50"
-        >
-          Tambah
-        </button>
-      </div>
-      <ErrorAlert
-        message={
-          noteMutation.isError ? apiErrorMessage(noteMutation.error) : null
-        }
-      />
-
+    <>
       <button
         onClick={() => setCloseOpen(true)}
         className="flex items-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-semibold px-5 py-2.5 rounded-2xl text-sm"
       >
-        <Lock size={16} /> Tutup Kasus (Closed Case)
+        <Lock size={16} /> {buttonLabel}
       </button>
 
       <Modal
@@ -987,6 +1133,55 @@ function MonitoringPanel({
           {closeMutation.isPending ? "Menutup..." : "Konfirmasi Tutup Kasus"}
         </button>
       </Modal>
+    </>
+  );
+}
+
+function MonitoringPanel({
+  caseId,
+  onDone,
+}: {
+  caseId: number;
+  onDone: () => void;
+}) {
+  const [catatan, setCatatan] = useState("");
+  const toast = useToast();
+  const noteMutation = useMutation({
+    mutationFn: () => createMonitoring(caseId, { catatan }),
+    onSuccess: () => {
+      onDone();
+      setCatatan("");
+      toast.success("Catatan monitoring berhasil ditambahkan!", "Sukses");
+    },
+    onError: (err) => {
+      toast.error(apiErrorMessage(err, "Gagal menambahkan monitoring"), "Gagal");
+    },
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2">
+        <input
+          value={catatan}
+          onChange={(e) => setCatatan(e.target.value)}
+          placeholder="Tambah catatan monitoring..."
+          className="flex-1 px-4 py-2.5 rounded-2xl border border-slate-200 text-sm"
+        />
+        <button
+          onClick={() => noteMutation.mutate()}
+          disabled={!catatan || noteMutation.isPending}
+          className="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold disabled:opacity-50"
+        >
+          Tambah
+        </button>
+      </div>
+      <ErrorAlert
+        message={
+          noteMutation.isError ? apiErrorMessage(noteMutation.error) : null
+        }
+      />
+
+      <CloseCaseAction caseId={caseId} onDone={onDone} />
     </div>
   );
 }

@@ -1584,6 +1584,8 @@ export interface CreateHomeVisitPayload {
   fotoUrls: string[];
 }
 
+export type UpdateHomeVisitPayload = Partial<CreateHomeVisitPayload>;
+
 // Rujukan oleh Kapanewon (BR-10) — mendukung multi-OPD sekaligus dalam satu kasus.
 export interface CreateReferralPayload {
   riskFactorId?: number;

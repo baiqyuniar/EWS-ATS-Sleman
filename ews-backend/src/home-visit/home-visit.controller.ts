@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -6,7 +6,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser, CurrentUserPayload } from '../auth/current-user.decorator';
 import { HomeVisitService } from './home-visit.service';
-import { CreateHomeVisitDto } from './dto/home-visit.dto';
+import { CreateHomeVisitDto, UpdateHomeVisitDto } from './dto/home-visit.dto';
 
 @ApiTags('home-visit')
 @ApiBearerAuth()
@@ -23,6 +23,17 @@ export class HomeVisitController {
     @CurrentUser() user: CurrentUserPayload,
   ) {
     return this.service.create(caseId, dto, user);
+  }
+
+  @Roles(UserRole.SEKOLAH)
+  @Patch(':visitId')
+  update(
+    @Param('caseId', ParseIntPipe) caseId: number,
+    @Param('visitId', ParseIntPipe) visitId: number,
+    @Body() dto: UpdateHomeVisitDto,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.service.update(caseId, visitId, dto, user);
   }
 
   @Get()
