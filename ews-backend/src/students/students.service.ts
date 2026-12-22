@@ -123,9 +123,7 @@ export class StudentsService {
     return withDecryptedNik(created);
   }
 
-  async findAll(query: FindStudentsQueryDto, user: CurrentUserPayload) {
-    const page = query.page ?? 1;
-    const limit = Math.min(query.limit ?? 20, 100);
+  private buildListWhere(query: FindStudentsQueryDto, user: CurrentUserPayload) {
     const trimmedSearch = query.search?.trim() || "";
     const isDoQuery = query.status === "PUTUS_SEKOLAH";
     const isNonDoQuery =
@@ -184,6 +182,14 @@ export class StudentsService {
       where.schoolId = user.schoolId;
     }
 
+    return { where, isDoQuery, isNonDoQuery };
+  }
+
+  async findAll(query: FindStudentsQueryDto, user: CurrentUserPayload) {
+    const page = query.page ?? 1;
+    const limit = Math.min(query.limit ?? 20, 100);
+    const { where, isDoQuery, isNonDoQuery } = this.buildListWhere(query, user);
+
     // Hindari memuat 12 relasi MASTER_INCLUDE di endpoint list (Prisma mengeksekusi
     // 1 query terpisah per relasi include, sehingga memicu ~18 query ke pool per halaman).
     // Seluruh ID master skalar (agamaId, pendidikanAyahId, dst.) tetap otomatis ikut di row Student.
@@ -230,6 +236,34 @@ export class StudentsService {
       this.prisma.student.count({ where }),
     ]);
     return { data: data.map(withDecryptedNik), meta: buildPaginationMeta(total, page, limit) };
+  }
+
+  async exportAll(query: FindStudentsQueryDto, user: CurrentUserPayload) {
+    const { where, isDoQuery } = this.buildListWhere(query, user);
+    return this.prisma.student.findMany({
+      where,
+      select: {
+        id: true,
+        nisn: true,
+        nama: true,
+        kelas: true,
+        status: true,
+        school: { select: { id: true, nama: true } },
+        ...(!isDoQuery
+          ? {
+              predictions: {
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: {
+                  probabilitas: true,
+                  riskCategory: true,
+                },
+              },
+            }
+          : {}),
+      },
+      orderBy: { nama: "asc" },
+    });
   }
 
   // BOLA fix: sebelumnya findOne tidak menerima `user` sama sekali, sehingga siswa

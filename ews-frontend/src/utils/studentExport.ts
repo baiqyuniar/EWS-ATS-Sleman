@@ -2,46 +2,16 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
-import { getStudents } from "../services/students.service";
+import { exportStudentsList } from "../services/students.service";
 import type { Student } from "../types/api";
 import { STUDENT_STATUS_LABEL } from "../types/api";
 
-const EXPORT_BATCH_SIZE = 100;
-const EXPORT_CONCURRENCY = 5;
-
 export async function fetchAllStudentsForExport(search?: string): Promise<Student[]> {
   const trimmedSearch = search?.trim() || undefined;
-  const firstPage = await getStudents({
-    page: 1,
-    limit: EXPORT_BATCH_SIZE,
+  return exportStudentsList({
     search: trimmedSearch,
     excludeStatus: "PUTUS_SEKOLAH",
   });
-
-  const allRows: Student[] = [...firstPage.data];
-  const totalPages = firstPage.meta?.totalPages ?? 1;
-
-  for (let start = 2; start <= totalPages; start += EXPORT_CONCURRENCY) {
-    const pageNumbers: number[] = [];
-    for (let p = start; p < start + EXPORT_CONCURRENCY && p <= totalPages; p++) {
-      pageNumbers.push(p);
-    }
-    const results = await Promise.all(
-      pageNumbers.map((page) =>
-        getStudents({
-          page,
-          limit: EXPORT_BATCH_SIZE,
-          search: trimmedSearch,
-          excludeStatus: "PUTUS_SEKOLAH",
-        }),
-      ),
-    );
-    results.forEach((res) => {
-      allRows.push(...res.data);
-    });
-  }
-
-  return allRows;
 }
 
 function mapStudentExportRow(student: Student, index: number) {

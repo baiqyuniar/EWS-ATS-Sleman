@@ -28,6 +28,11 @@ export class StudentsController {
     return this.service.findAll(query, user);
   }
 
+  @Get('export')
+  exportAll(@Query() query: FindStudentsQueryDto, @CurrentUser() user: CurrentUserPayload) {
+    return this.service.exportAll(query, user);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: CurrentUserPayload) {
     return this.service.findOne(id, user);

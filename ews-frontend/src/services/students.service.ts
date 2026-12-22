@@ -21,6 +21,13 @@ export const getStudents = async (query: StudentQuery = {}): Promise<Paginated<S
   return data;
 };
 
+export const exportStudentsList = async (
+  query: Omit<StudentQuery, "page" | "limit"> = {},
+): Promise<Student[]> => {
+  const { data } = await api.get<Student[]>("/students/export", { params: query });
+  return data;
+};
+
 export const getStudent = async (id: number): Promise<Student> => {
   const { data } = await api.get<Student>(`/students/${id}`);
   return data;
