@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 
 import MasterCrudPage from "../../components/master/MasterCrudPage";
 
@@ -25,6 +25,13 @@ import {
 import type { Student } from "../../types/api";
 import { STUDENT_STATUS_LABEL } from "../../types/api";
 import { useAuth } from "../../hooks/useAuth";
+import { useToast } from "../../context/ToastContext";
+import { apiErrorMessage } from "../../lib/api";
+import {
+  exportStudentsExcel,
+  exportStudentsPdf,
+  fetchAllStudentsForExport,
+} from "../../utils/studentExport";
 
 const KELAS_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
   value: `Kelas ${i + 1}`,
@@ -35,14 +42,40 @@ const MASTER_STALE_TIME = 5 * 60_000;
 
 export default function StudentListPage() {
   const { role, user } = useAuth();
+  const toast = useToast();
   const isSchoolUser = role === "SEKOLAH";
   const canWrite = role === "ADMIN" || isSchoolUser;
 
+  const [exportingType, setExportingType] = useState<"excel" | "pdf" | null>(null);
   const [selectedPrediction, setSelectedPrediction] =
     useState<{
       student: Student;
       prediction: any;
     } | null>(null);
+
+  const handleExport = async (type: "excel" | "pdf", search: string) => {
+    if (exportingType) return;
+    setExportingType(type);
+    try {
+      const students = await fetchAllStudentsForExport(search);
+      if (students.length === 0) {
+        toast.warning("Tidak ada data siswa untuk diekspor.", "Data Kosong");
+        return;
+      }
+      const schoolName = isSchoolUser ? students[0]?.school?.nama ?? undefined : undefined;
+      if (type === "excel") {
+        exportStudentsExcel({ students, search, schoolName });
+        toast.success(`Berhasil mengekspor ${students.length} siswa ke Excel.`, "Sukses");
+      } else {
+        exportStudentsPdf({ students, search, schoolName });
+        toast.success(`Berhasil mengekspor ${students.length} siswa ke PDF.`, "Sukses");
+      }
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Gagal mengekspor data siswa"), "Gagal Ekspor");
+    } finally {
+      setExportingType(null);
+    }
+  };
 
   const { data: schoolData } = useQuery({
     queryKey: ["master-school-options"],
@@ -159,6 +192,38 @@ export default function StudentListPage() {
       <MasterCrudPage<Student>
         queryKey="students-aktif"
         readOnly={!canWrite}
+        pageSizeOptions={[10, 25, 50, 100]}
+        defaultPageSize={10}
+        toolbarActions={({ search }) => (
+          <>
+            <button
+              type="button"
+              disabled={exportingType !== null}
+              onClick={() => handleExport("excel", search)}
+              className="flex items-center gap-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-3.5 py-2.5 rounded-xl transition whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+            >
+              {exportingType === "excel" ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <FileSpreadsheet size={16} />
+              )}
+              Export Excel
+            </button>
+            <button
+              type="button"
+              disabled={exportingType !== null}
+              onClick={() => handleExport("pdf", search)}
+              className="flex items-center gap-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold px-3.5 py-2.5 rounded-xl transition whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+            >
+              {exportingType === "pdf" ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <FileText size={16} />
+              )}
+              Export PDF
+            </button>
+          </>
+        )}
         api={{
           list: (q) =>
             getStudents({

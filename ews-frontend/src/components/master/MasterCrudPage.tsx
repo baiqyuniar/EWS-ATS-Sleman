@@ -65,6 +65,9 @@ interface Props<T extends { id: number }> {
   emptyValue?: Record<string, any>;
   readOnly?: boolean;
   customActions?: (row: T) => React.ReactNode;
+  pageSizeOptions?: number[];
+  defaultPageSize?: number;
+  toolbarActions?: React.ReactNode | ((ctx: { search: string }) => React.ReactNode);
 }
 
 export default function MasterCrudPage<T extends { id: number }>({
@@ -81,10 +84,14 @@ export default function MasterCrudPage<T extends { id: number }>({
   emptyValue = {},
   readOnly = false,
   customActions,
+  pageSizeOptions,
+  defaultPageSize = 10,
+  toolbarActions,
 }: Props<T>) {
   const qc = useQueryClient();
   const toast = useToast();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [modalOpen, setModalOpen] = useState(false);
@@ -95,8 +102,8 @@ export default function MasterCrudPage<T extends { id: number }>({
   const [deleteError, setDeleteError] = useState("");
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: [queryKey, page, debouncedSearch],
-    queryFn: () => api.list({ page, limit: 10, search: debouncedSearch }),
+    queryKey: [queryKey, page, pageSize, debouncedSearch],
+    queryFn: () => api.list({ page, limit: pageSize, search: debouncedSearch }),
     placeholderData: (prev) => prev,
   });
 
@@ -214,32 +221,70 @@ export default function MasterCrudPage<T extends { id: number }>({
 
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-100">
-            <div className="flex items-center justify-between gap-4">
-              <div className="relative max-w-sm w-full">
-                <Search
-                  size={16}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder={searchPlaceholder ?? "Cari..."}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-                />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+                <div className="relative max-w-sm w-full">
+                  <Search
+                    size={16}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder={searchPlaceholder ?? "Cari..."}
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                  />
+                </div>
+
+                {pageSizeOptions && pageSizeOptions.length > 0 && (
+                  <div className="flex items-center gap-2 text-sm text-slate-600">
+                    <label htmlFor={`${queryKey}-page-size`} className="whitespace-nowrap">
+                      Tampilkan
+                    </label>
+                    <select
+                      id={`${queryKey}-page-size`}
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                    >
+                      {pageSizeOptions.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="whitespace-nowrap">baris</span>
+                  </div>
+                )}
+
+                {meta && (
+                  <span className="text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full whitespace-nowrap">
+                    Total: {meta.total.toLocaleString("id-ID")}
+                  </span>
+                )}
               </div>
 
-              {!readOnly && (
-                <button
-                  onClick={openCreate}
-                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2.5 rounded-xl transition whitespace-nowrap"
-                >
-                  <Plus size={18} />
-                  Tambah
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {typeof toolbarActions === "function"
+                  ? toolbarActions({ search: debouncedSearch })
+                  : toolbarActions}
+
+                {!readOnly && (
+                  <button
+                    onClick={openCreate}
+                    className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2.5 rounded-xl transition whitespace-nowrap"
+                  >
+                    <Plus size={18} />
+                    Tambah
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
