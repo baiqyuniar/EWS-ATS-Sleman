@@ -67,8 +67,15 @@ export default function StudentListPage() {
         exportStudentsExcel({ students, search, schoolName });
         toast.success(`Berhasil mengekspor ${students.length} siswa ke Excel.`, "Sukses");
       } else {
-        exportStudentsPdf({ students, search, schoolName });
-        toast.success(`Berhasil mengekspor ${students.length} siswa ke PDF.`, "Sukses");
+        const result = exportStudentsPdf({ students, search, schoolName });
+        if (result.truncated) {
+          toast.warning(
+            `Data berjumlah ${result.totalCount.toLocaleString("id-ID")} siswa. PDF mengekspor ${result.exportedCount.toLocaleString("id-ID")} baris pertama — gunakan pencarian atau Export Excel untuk seluruh data.`,
+            "PDF Dibatasi",
+          );
+        } else {
+          toast.success(`Berhasil mengekspor ${result.exportedCount} siswa ke PDF.`, "Sukses");
+        }
       }
     } catch (err) {
       toast.error(apiErrorMessage(err, "Gagal mengekspor data siswa"), "Gagal Ekspor");

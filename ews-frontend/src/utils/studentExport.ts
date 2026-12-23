@@ -1,10 +1,12 @@
 import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
+import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
 import { exportStudentsList } from "../services/students.service";
 import type { Student } from "../types/api";
 import { STUDENT_STATUS_LABEL } from "../types/api";
+
+export const MAX_PDF_ROWS = 3000;
 
 export async function fetchAllStudentsForExport(search?: string): Promise<Student[]> {
   const trimmedSearch = search?.trim() || undefined;
@@ -110,7 +112,7 @@ export function exportStudentsPdf({
   students: Student[];
   search?: string;
   schoolName?: string;
-}) {
+}): { exportedCount: number; totalCount: number; truncated: boolean } {
   const doc = new jsPDF({
     orientation: "landscape",
     unit: "mm",
@@ -118,6 +120,8 @@ export function exportStudentsPdf({
   });
 
   const trimmedSearch = search?.trim();
+  const truncated = students.length > MAX_PDF_ROWS;
+  const pdfStudents = truncated ? students.slice(0, MAX_PDF_ROWS) : students;
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
@@ -133,15 +137,18 @@ export function exportStudentsPdf({
     doc.text(`Sekolah: ${schoolName.toUpperCase()}`, 14, infoY);
     infoY += 5;
   }
+  const totalLabel = truncated
+    ? `${students.length.toLocaleString("id-ID")} siswa (ditampilkan ${MAX_PDF_ROWS.toLocaleString("id-ID")} baris pertama)`
+    : `${students.length.toLocaleString("id-ID")} siswa`;
   doc.text(
-    `Tanggal Unduh: ${formatDownloadDate()}   |   Total Data: ${students.length} siswa${
+    `Tanggal Unduh: ${formatDownloadDate()}   |   Total Data: ${totalLabel}${
       trimmedSearch ? `   |   Pencarian: "${trimmedSearch}"` : ""
     }`,
     14,
     infoY,
   );
 
-  const body = students.map((student, idx) => {
+  const body = pdfStudents.map((student, idx) => {
     const row = mapStudentExportRow(student, idx);
     return [
       row.no,
@@ -194,20 +201,26 @@ export function exportStudentsPdf({
       6: { halign: "center", cellWidth: 30 },
       7: { halign: "right", cellWidth: 24 },
     },
-    didDrawPage: (data) => {
-      const pageCount = doc.getNumberOfPages();
-      const pageSize = doc.internal.pageSize;
-      const pageHeight = pageSize.getHeight();
-      doc.setFontSize(8);
-      doc.setTextColor(100);
-      doc.text(
-        `Halaman ${data.pageNumber} dari ${pageCount}`,
-        pageSize.getWidth() - 14,
-        pageHeight - 8,
-        { align: "right" },
-      );
-    },
   });
 
+  const pageCount = doc.getNumberOfPages();
+  const pageSize = doc.internal.pageSize;
+  const pageWidth = pageSize.getWidth();
+  const pageHeight = pageSize.getHeight();
+  doc.setFontSize(8);
+  doc.setTextColor(100);
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.text(`Halaman ${i} dari ${pageCount}`, pageWidth - 14, pageHeight - 8, {
+      align: "right",
+    });
+  }
+
   doc.save(`daftar-siswa-${isoDateSuffix()}.pdf`);
+
+  return {
+    exportedCount: pdfStudents.length,
+    totalCount: students.length,
+    truncated,
+  };
 }
