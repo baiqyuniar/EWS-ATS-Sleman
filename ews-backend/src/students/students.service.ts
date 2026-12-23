@@ -240,30 +240,47 @@ export class StudentsService {
 
   async exportAll(query: FindStudentsQueryDto, user: CurrentUserPayload) {
     const { where, isDoQuery } = this.buildListWhere(query, user);
-    return this.prisma.student.findMany({
-      where,
-      select: {
-        id: true,
-        nisn: true,
-        nama: true,
-        kelas: true,
-        status: true,
-        school: { select: { id: true, nama: true } },
-        ...(!isDoQuery
-          ? {
-              predictions: {
-                orderBy: { createdAt: "desc" },
-                take: 1,
-                select: {
-                  probabilitas: true,
-                  riskCategory: true,
+    // Ambil per batch 2.000 baris memakai keyset cursor (id) agar tidak melebihi
+    // batas bind parameter PostgreSQL (32.767) saat Prisma memuat relasi school/predictions.
+    const BATCH_SIZE = 2000;
+    const rows: any[] = [];
+    let lastId: number | undefined;
+
+    while (true) {
+      const batch = await this.prisma.student.findMany({
+        where,
+        ...(lastId !== undefined ? { cursor: { id: lastId }, skip: 1 } : {}),
+        take: BATCH_SIZE,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          nisn: true,
+          nama: true,
+          kelas: true,
+          status: true,
+          school: { select: { id: true, nama: true } },
+          ...(!isDoQuery
+            ? {
+                predictions: {
+                  orderBy: { createdAt: "desc" },
+                  take: 1,
+                  select: {
+                    probabilitas: true,
+                    riskCategory: true,
+                  },
                 },
-              },
-            }
-          : {}),
-      },
-      orderBy: { nama: "asc" },
-    });
+              }
+            : {}),
+        },
+      });
+
+      rows.push(...batch);
+      if (batch.length < BATCH_SIZE) break;
+      lastId = batch[batch.length - 1].id;
+    }
+
+    rows.sort((a, b) => (a.nama ?? "").localeCompare(b.nama ?? "", "id"));
+    return rows;
   }
 
   // BOLA fix: sebelumnya findOne tidak menerima `user` sama sekali, sehingga siswa
