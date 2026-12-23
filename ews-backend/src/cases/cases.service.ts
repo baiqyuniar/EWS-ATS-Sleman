@@ -93,14 +93,24 @@ export class CasesService {
       return user.opdId ? { referrals: { some: { opdId: user.opdId } } } : { id: -1 };
     }
     if (user.role === UserRole.KAPANEWON) {
-      if (!user.wilayahId) return { id: -1 };
-      const wilayah = await this.prisma.wilayah.findUnique({ where: { id: user.wilayahId } });
-      if (!wilayah) return { id: -1 };
-      const schools = await this.prisma.school.findMany({
-        where: { kapanewon: wilayah.kapanewon },
-        select: { id: true },
-      });
-      return { student: { schoolId: { in: schools.map((s) => s.id) } } };
+      // Petugas Kapanewon dapat melihat kasus siswa yang bersekolah di wilayahnya
+      // maupun kasus Pengaduan Masyarakat yang dibuat oleh petugas dari Kapanewon tersebut
+      // (termasuk untuk siswa yang bersekolah di Kapanewon lain namun berdomisili di sini).
+      const orConditions: any[] = [{ createdById: user.userId }];
+      if (user.wilayahId) {
+        orConditions.push({ createdBy: { wilayahId: user.wilayahId } });
+        const wilayah = await this.prisma.wilayah.findUnique({ where: { id: user.wilayahId } });
+        if (wilayah) {
+          const schools = await this.prisma.school.findMany({
+            where: { kapanewon: wilayah.kapanewon },
+            select: { id: true },
+          });
+          if (schools.length > 0) {
+            orConditions.push({ student: { schoolId: { in: schools.map((s) => s.id) } } });
+          }
+        }
+      }
+      return { OR: orConditions };
     }
     // ADMIN & DINAS_PENDIDIKAN: akses penuh (sesuai kebutuhan oversight lintas-wilayah).
     return {};
@@ -182,17 +192,8 @@ export class CasesService {
   ) {
     const student = await this.prisma.student.findUnique({
       where: { id: dto.studentId },
-      include: { school: true },
     });
     if (!student) throw new NotFoundException("Siswa tidak ditemukan");
-    // BOLA fix: cegah user KAPANEWON membuat Case pengaduan untuk siswa di luar
-    // wilayah kapanewon-nya sendiri.
-    if (user.role === UserRole.KAPANEWON && user.wilayahId) {
-      const wilayah = await this.prisma.wilayah.findUnique({ where: { id: user.wilayahId } });
-      if (!wilayah || student.school?.kapanewon !== wilayah.kapanewon) {
-        throw new NotFoundException("Siswa tidak ditemukan");
-      }
-    }
 
     const active = await this.findActiveCase(dto.studentId);
     if (active && !dto.forceNewCase) {
@@ -346,7 +347,10 @@ export class CasesService {
     }
 
     // Data scoping per role (Authorization Matrix: Case CRUD = Sekolah/Kapanewon; OPD only sees referred cases BR-11)
-    Object.assign(where, await this.scopeWhereForUser(user));
+    const scope = await this.scopeWhereForUser(user);
+    if (Object.keys(scope).length > 0) {
+      where.AND = [...(where.AND ?? []), scope];
+    }
 
     const [data, total] = await Promise.all([
       this.prisma.case.findMany({
